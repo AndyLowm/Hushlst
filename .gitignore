@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+.env
+.env.*
+!.env.example
+.DS_Store
+.venv/
+app/static/css/output.css
+
+# Virtual environments
+.venv
+
+# Local database
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

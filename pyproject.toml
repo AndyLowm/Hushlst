@@ -1,0 +1,26 @@
+[project]
+name = "hushlst"
+version = "0.1.0"
+description = "Present wish list app"
+readme = "README.md"
+authors = [
+    { name = "Andrew Lowman", email = "andrewlowman92@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+    "jinja2>=3.1.6",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.3",
+    "python-dotenv>=1.2.4",
+    "sqlmodel>=0.0.50",
+]
+
+[tool.fastapi]
+entrypoint = "app.main:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
