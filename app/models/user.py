@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 
+from sqlalchemy import DateTime
 from sqlmodel import Field, SQLModel
 
 
@@ -11,7 +12,7 @@ class User(SQLModel, table=True):
     first_name: str = Field(max_length=50)
     last_name: str | None = Field(default=None, max_length=50)
     nickname: str | None = Field(default=None, max_length=50)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC), sa_type=DateTime(timezone=True))
 
     @property
     def display_name(self) -> str:

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 templates. The repo is at an early scaffold stage. `app/` has empty packages for `schema`, `models`, `dependencies`, `routers` and `services`, plus asset folders `static/` and `templates/`, and `tests/` is empty.
+hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 templates. The database models (`app/models/`), input schemas with normalising types (`app/schema/`), text clean-up helpers (`app/utils.py`) and Alembic migrations (`migrations/`) are in place. `routers/` and `services/` are still empty. Tests are in `tests/` and use an in-memory SQLite engine from `tests/conftest.py`.
 
 ## Tooling and commands
 
@@ -15,6 +15,8 @@ Dependencies are managed with **uv** and Python **3.14** (`.python-version`, `re
 - Run the dev server: `uv run fastapi dev` (the entrypoint is set in `pyproject.toml` under `[tool.fastapi]` as `app.main:app`, so `app/main.py` must define `app = FastAPI(...)`)
 - Run tests: `uv run pytest`
 - Run a single test: `uv run pytest tests/test_file.py::test_name`
+- Create a migration after changing models: `uv run alembic revision --autogenerate -m "describe change"`. Always read the generated file: autogenerate skips expression indexes (such as `lower(name)`) on SQLite, so those must be added by hand.
+- Apply migrations: `uv run alembic upgrade head`. Undo the last one: `uv run alembic downgrade -1`. Check models and DB match: `uv run alembic check`.
 
 No linter, formatter or type checker is configured yet.
 
@@ -22,5 +24,8 @@ No linter, formatter or type checker is configured yet.
 
 - Settings are a pydantic-settings `Settings` class in `app/dependencies/config.py`, read from `.env` (see `.env.example`). Import the `settings` instance, plus `BASE_DIR` (the `app/` folder) and `PROJECT_ROOT`, from there. `.env` is gitignored, but `.env.example` is committed.
 - `ENVIRONMENT` switches the database. `development` (the default) uses a local SQLite file, `hushlst.db`. `production` requires `DATABASE_URL`, a Supabase Postgres URL that is rewritten to use the psycopg 3 driver. Engine options for each are set in `app/dependencies/database.py`.
-- Routes get a database session by declaring a parameter of type `SessionDep` from `app/dependencies/database.py`. Tables are created on startup with `SQLModel.metadata.create_all`, which only covers models that have been imported by then.
+- Routes get a database session by declaring a parameter of type `SessionDep` from `app/dependencies/database.py`. The schema is owned by Alembic migrations; the app does not create tables on startup. `migrations/env.py` reuses the app's `engine`, so `ENVIRONMENT` picks the database for migrations too.
+- Every table model must be imported in `app/models/__init__.py`, which also sets the constraint naming convention. Datetime columns use `sa_type=DateTime(timezone=True)`.
+- SQLite foreign keys are enforced via `enable_sqlite_foreign_keys()` in `app/dependencies/database.py`.
+- Text input is normalised in the Pydantic schemas (`app/schema/types.py`), not on the `table=True` models, which skip validation.
 - `app/static/css/output.css` is gitignored, which means CSS is meant to be a build output (likely a Tailwind CLI build). Static assets go under `app/static/`.

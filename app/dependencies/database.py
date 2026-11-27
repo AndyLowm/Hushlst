@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import Engine, event
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, create_engine
 
 import app.models  # noqa: F401  register every table on SQLModel.metadata
 from app.dependencies.config import settings
@@ -36,10 +36,6 @@ else:
         connect_args={"check_same_thread": False},  # SQLite with FastAPI's threadpool
     )
     enable_sqlite_foreign_keys(engine)
-
-
-def create_db_and_tables() -> None:
-    SQLModel.metadata.create_all(engine)
 
 
 def get_session() -> Generator[Session]:
