@@ -2,9 +2,22 @@ from collections.abc import Generator
 from typing import Annotated
 
 from fastapi import Depends
+from sqlalchemy import Engine, event
 from sqlmodel import Session, SQLModel, create_engine
 
+import app.models  # noqa: F401  register every table on SQLModel.metadata
 from app.dependencies.config import settings
+
+
+def enable_sqlite_foreign_keys(engine: Engine) -> None:
+    """SQLite ignores foreign keys unless this pragma runs on every new connection."""
+
+    @event.listens_for(engine, "connect")
+    def _set_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
 
 if settings.is_production:
     engine = create_engine(
@@ -22,6 +35,7 @@ else:
         echo=settings.debug,
         connect_args={"check_same_thread": False},  # SQLite with FastAPI's threadpool
     )
+    enable_sqlite_foreign_keys(engine)
 
 
 def create_db_and_tables() -> None:
