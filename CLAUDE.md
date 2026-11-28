@@ -11,6 +11,7 @@ hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 t
 Dependencies are managed with **uv** and Python **3.14** (`.python-version`, `requires-python >=3.14`).
 
 - Install deps: `uv sync`
+- Build the CSS: `uv run python -m app.scripts.build_css` (minified, also used on deploy), or add `--watch` to rebuild while working. No Node: it runs the Tailwind v4 standalone CLI through `pytailwindcss` (a dev dependency) and downloads the binary on first run. The Tailwind version is pinned in that script.
 - Add a dependency: `uv add <pkg>` (dev-only: `uv add --dev <pkg>`)
 - Run the dev server: `uv run fastapi dev` (the entrypoint is set in `pyproject.toml` under `[tool.fastapi]` as `app.main:app`, so `app/main.py` must define `app = FastAPI(...)`)
 - Run tests: `uv run pytest`
@@ -29,7 +30,7 @@ No linter, formatter or type checker is configured yet.
 - Every table model must be imported in `app/models/__init__.py`, which also sets the constraint naming convention. Datetime columns use `sa_type=DateTime(timezone=True)`.
 - SQLite foreign keys are enforced via `enable_sqlite_foreign_keys()` in `app/dependencies/database.py`.
 - Text input is normalised in the Pydantic schemas (`app/schema/types.py`), not on the `table=True` models, which skip validation.
-- `app/static/css/output.css` is gitignored, which means CSS is meant to be a build output (likely a Tailwind CLI build). Static assets go under `app/static/`.
+- `app/static/css/output.css` is a gitignored Tailwind build output, so edit `app/static/css/input.css` instead. Tailwind only looks for classes in `app/templates/` (set by `source()` in `input.css`). Static assets go under `app/static/`.
 
 ## Auth
 

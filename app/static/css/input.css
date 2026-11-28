@@ -1,0 +1,2 @@
+/* Source for output.css. Build with: uv run python -m app.scripts.build_css */
+@import "tailwindcss" source("../../templates");
