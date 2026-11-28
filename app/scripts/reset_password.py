@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
 
     with Session(engine) as session:
         message = make_reset_message(session, args.login)
+        session.commit()  # before printing, so the link works as soon as it's seen
     if message is None:
         print(f"No user found for {args.login!r}.", file=sys.stderr)
         return 1

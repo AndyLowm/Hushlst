@@ -1,0 +1,22 @@
+{# Every logged-in page extends this. -#}
+{% extends "base.html" %}
+{% block head %}
+  <meta name="htmx-config" content='{
+    "allowEval": false,
+    "responseHandling": [
+      {"code": "204", "swap": false},
+      {"code": "[23]..", "swap": true},
+      {"code": "400", "swap": true},
+      {"code": "[45]..", "swap": false, "error": true}
+    ]
+  }'>
+  <script src="/static/js/htmx.min.js" defer></script>
+{% endblock %}
+{% block header_actions %}
+    <div class="flex min-w-0 items-center gap-3">
+      <span class="hidden truncate sm:block">Hi {{ user.display_name }}</span>
+      <form method="post" action="/logout" class="shrink-0">
+        <button type="submit" class="btn-quiet">Log out</button>
+      </form>
+    </div>
+{% endblock %}

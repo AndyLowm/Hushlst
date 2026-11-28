@@ -31,7 +31,6 @@ def create_reset_token(session: Session, user: User, created_by: User | None = N
             expires_at=datetime.now(UTC) + RESET_LIFETIME,
         )
     )
-    session.commit()
     return raw_token
 
 
@@ -51,7 +50,7 @@ def get_valid_reset_token(session: Session, raw_token: str) -> PasswordResetToke
 
 
 def reset_password(session: Session, raw_token: str, new_password: str) -> User:
-    """Set a new password, use up the token, and log the user out everywhere. One transaction."""
+    """Set a new password, use up the token, and log the user out everywhere."""
     token = get_valid_reset_token(session, raw_token)
     if token is None:
         raise InvalidResetToken
@@ -68,6 +67,4 @@ def reset_password(session: Session, raw_token: str, new_password: str) -> User:
             PasswordResetToken.used_at.is_(None),
         )
     )
-    session.commit()
-    session.refresh(user)
     return user

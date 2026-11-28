@@ -6,6 +6,7 @@
   <title>{% block title %}hushlst{% endblock %}</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/output.css">
+  {% block head %}{% endblock %}
 </head>
 <body class="flex min-h-dvh flex-col px-4 py-4 sm:px-6">
   <header class="glass mx-auto flex w-full max-w-5xl items-center justify-between gap-4 rounded-2xl px-4 py-2">
@@ -13,16 +14,9 @@
       <img src="/static/img/logo.svg" alt="" width="32" height="32">
       hushlst
     </a>
-    {% if user %}
-      <div class="flex min-w-0 items-center gap-3">
-        <span class="hidden truncate sm:block">Hi {{ user.display_name }}</span>
-        <form method="post" action="/logout" class="shrink-0">
-          <button type="submit" class="btn-quiet">Log out</button>
-        </form>
-      </div>
-    {% endif %}
+    {% block header_actions %}{% endblock %}
   </header>
-  <main class="mx-auto flex w-full max-w-5xl grow flex-col justify-center py-8 sm:py-12">
+  <main class="relative mx-auto flex w-full max-w-5xl grow flex-col justify-center py-8 sm:py-12">
     {% block content %}{% endblock %}
   </main>
 </body>

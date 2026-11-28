@@ -62,12 +62,10 @@ def register_user(session: Session, data: UserCreate) -> User:
     )
     session.add(user)
     try:
-        session.commit()
+        session.flush()  # also gives the user an id
     except IntegrityError:
         # Two sign-ups raced past the checks above; the unique indexes caught it.
-        session.rollback()
         raise RegistrationError("username", "That username or email is already taken.") from None
-    session.refresh(user)
     return user
 
 
@@ -91,7 +89,6 @@ def create_session(session: Session, user: User) -> str:
             expires_at=datetime.now(UTC) + SESSION_LIFETIME,
         )
     )
-    session.commit()
     return raw_token
 
 
@@ -99,15 +96,10 @@ def get_user_for_session_token(session: Session, raw_token: str) -> User | None:
     user_session = session.exec(
         select(UserSession).where(UserSession.token_hash == hash_token(raw_token))
     ).first()
-    if user_session is None:
-        return None
-    if as_utc(user_session.expires_at) <= datetime.now(UTC):
-        session.delete(user_session)
-        session.commit()
+    if user_session is None or as_utc(user_session.expires_at) <= datetime.now(UTC):
         return None
     return session.get(User, user_session.user_id)
 
 
 def delete_session(session: Session, raw_token: str) -> None:
     session.exec(delete(UserSession).where(UserSession.token_hash == hash_token(raw_token)))
-    session.commit()

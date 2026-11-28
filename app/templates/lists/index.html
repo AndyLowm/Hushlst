@@ -1,0 +1,10 @@
+{% extends "app_base.html" %}
+{% block title %}My lists · hushlst{% endblock %}
+{% block content %}
+  <div class="mx-auto w-full max-w-3xl grow">
+    <h1 class="text-4xl font-black tracking-tight wrap-break-word sm:text-5xl">Welcome, {{ user.display_name }}</h1>
+    <div class="orbs mt-12">
+      {% include "lists/_my_lists.html" %}
+    </div>
+  </div>
+{% endblock %}

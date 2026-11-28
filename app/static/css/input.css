@@ -112,8 +112,13 @@
     }
   }
 
+  /* A smaller panel inside .glass. No blur: browsers don't blur again inside a blurred parent. */
+  .card {
+    @apply min-w-0 rounded-2xl border border-white/15 border-t-white/30 bg-black/30 p-5;
+  }
+
   .btn {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-ember px-5 py-2.5 font-bold text-night transition-colors hover:bg-ember-light;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-ember px-5 py-2.5 font-bold text-night transition-colors hover:bg-ember-light disabled:cursor-wait disabled:opacity-60;
   }
 
   .btn-quiet {

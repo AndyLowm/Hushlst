@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 
 from app.dependencies.auth import (
@@ -12,34 +12,12 @@ from app.dependencies.auth import (
 )
 from app.dependencies.database import SessionDep
 from app.dependencies.templates import templates
+from app.routers.helpers import form_errors, redirect
 from app.schema.user import PasswordResetForm, UserCreate
 from app.services.auth import RegistrationError, authenticate, create_session, delete_session, register_user
 from app.services.password_reset import InvalidResetToken, get_valid_reset_token, reset_password
 
 router = APIRouter()
-
-FRIENDLY_MESSAGES = {
-    ("username", "string_pattern_mismatch"): "Usernames can only use letters, numbers, dots, dashes and underscores.",
-    ("email", "value_error"): "That doesn't look like a valid email address.",
-}
-
-
-def form_errors(exc: ValidationError) -> dict[str, str]:
-    """Turn Pydantic errors into one readable message per form field."""
-    errors: dict[str, str] = {}
-    for error in exc.errors():
-        field = str(error["loc"][0])
-        errors.setdefault(field, FRIENDLY_MESSAGES.get((field, error["type"]), error["msg"]))
-    return errors
-
-
-def redirect(url: str) -> RedirectResponse:
-    return RedirectResponse(url, status_code=303)  # 303: follow up with a GET
-
-
-@router.get("/", response_class=HTMLResponse)
-def home(request: Request, user: OptionalUserDep):
-    return templates.TemplateResponse(request, "home.html", {"user": user})
 
 
 @router.get("/signup", response_class=HTMLResponse)
@@ -82,10 +60,13 @@ def signup(
     try:
         user = register_user(session, data)
     except RegistrationError as exc:
+        session.rollback()
         return show_errors({exc.field: exc.message})
+    raw_token = create_session(session, user)
+    session.commit()  # the account and its login session together
 
     response = redirect("/")
-    set_session_cookie(response, create_session(session, user))
+    set_session_cookie(response, raw_token)
     return response
 
 
@@ -111,8 +92,11 @@ def login(
             {"login": login, "error": "Incorrect username or password.", "reset": False},
             status_code=400,
         )
+    raw_token = create_session(session, user)
+    session.commit()
+
     response = redirect("/")
-    set_session_cookie(response, create_session(session, user))
+    set_session_cookie(response, raw_token)
     return response
 
 
@@ -121,6 +105,7 @@ def logout(request: Request, session: SessionDep):
     raw_token = request.cookies.get(SESSION_COOKIE)
     if raw_token:
         delete_session(session, raw_token)
+        session.commit()
     response = redirect("/")
     clear_session_cookie(response)
     return response
@@ -157,6 +142,8 @@ def reset(
         reset_password(session, token, data.password)
     except InvalidResetToken:
         return templates.TemplateResponse(request, "auth/reset_invalid.html", status_code=400)
+    session.commit()
+
     response = redirect("/login?reset=1")
     clear_session_cookie(response)
     return response

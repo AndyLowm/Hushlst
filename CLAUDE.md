@@ -32,10 +32,17 @@ No linter, formatter or type checker is configured yet.
 - Text input is normalised in the Pydantic schemas (`app/schema/types.py`), not on the `table=True` models, which skip validation.
 - `app/static/css/output.css` is a gitignored Tailwind build output, so edit `app/static/css/input.css` instead. Tailwind only looks for classes in `app/templates/` (set by `source()` in `input.css`). Static assets go under `app/static/`.
 
+## Templates and htmx
+
+- Logged-out pages extend `base.html`. Logged-in pages extend `app_base.html`, which adds htmx and the "Hi … / Log out" header, and need `user` in their context.
+- htmx 2.0.11 is self-hosted at `app/static/js/htmx.min.js` (committed, no Node). Its config in `app_base.html` swaps in 400 responses, so form errors use status 400.
+- Templates starting with `_` are fragments: the full page includes them, and routes return them alone when `is_htmx(request)` (`app/routers/helpers.py`). Forms also work without JavaScript.
+- Form fields use the macros in `app/templates/macros/forms.html`.
+
 ## Auth
 
 - Protected routes declare `user: CurrentUserDep` (redirects logged-out visitors to `/login`); pages that work either way use `OptionalUserDep`. Both live in `app/dependencies/auth.py`.
 - Passwords are hashed with pwdlib (Argon2). Session cookies and reset links hold random tokens; the database stores only their SHA-256 hash (`hash_token` in `app/utils.py`).
 - There is no email. Reset links are made with `create_reset_token()` and delivered by a person: the family owner (passing `created_by`) or the admin CLI. A reset uses up the token, deletes the user's sessions and their other unused tokens.
 - SQLite returns naive datetimes; wrap them in `as_utc()` before comparing with `datetime.now(UTC)`.
-- Business rules belong in `app/services/`; routes stay thin. Templates come from `app/dependencies/templates.py`.
+- Business rules belong in `app/services/`; routes stay thin. Services never commit or roll back: they `flush()` when they need an id or a constraint check. Routes (and script `main()`s) call `session.commit()` once, before building the success response, and `session.rollback()` if a failed flush is handled and the request carries on. Templates come from `app/dependencies/templates.py`.

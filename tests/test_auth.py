@@ -1,3 +1,6 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
 from sqlmodel import select
 
 from app.dependencies.auth import SESSION_COOKIE
@@ -116,3 +119,25 @@ def test_protected_page_redirects_to_login(client):
         assert client.get("/_test_protected").json() == {"user": "andy"}
     finally:
         app.router.routes = [r for r in app.router.routes if getattr(r, "path", "") != "/_test_protected"]
+
+
+def test_signup_is_all_or_nothing(client, session, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("could not create session")
+
+    monkeypatch.setattr("app.routers.auth.create_session", fail)
+    with pytest.raises(RuntimeError):
+        signup(client)
+    assert session.exec(select(User)).all() == []
+
+    monkeypatch.undo()
+    assert signup(client).status_code == 200  # the username is still free
+
+
+def test_expired_session_is_refused(client, session):
+    signup(client)
+    user_session = session.exec(select(UserSession)).one()
+    user_session.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    session.add(user_session)
+    session.commit()
+    assert "Sign up" in client.get("/").text
