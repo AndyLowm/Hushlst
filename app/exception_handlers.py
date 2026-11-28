@@ -10,6 +10,7 @@ from app.dependencies.auth import LoginRequired
 from app.dependencies.templates import templates
 from app.routers.helpers import is_htmx, redirect
 from app.services.password_reset import InvalidResetToken
+from app.services.present_lists import ListNotFound
 
 
 def redirect_to_login(request: Request, exc: LoginRequired) -> Response:
@@ -23,6 +24,14 @@ def show_invalid_reset_link(request: Request, exc: InvalidResetToken) -> Respons
     return templates.TemplateResponse(request, "auth/reset_invalid.html", status_code=400)
 
 
+def show_list_not_found(request: Request, exc: ListNotFound) -> Response:
+    if is_htmx(request):
+        # Their page is out of date, for example the list was deleted in another tab
+        return Response(status_code=404, headers={"HX-Refresh": "true"})
+    return templates.TemplateResponse(request, "lists/not_found.html", status_code=404)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(LoginRequired, redirect_to_login)
     app.add_exception_handler(InvalidResetToken, show_invalid_reset_link)
+    app.add_exception_handler(ListNotFound, show_list_not_found)

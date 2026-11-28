@@ -1,11 +1,12 @@
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from app.models import Present, PresentList, User
+from app.models import Present, PresentList, Purchase, User
 from app.schema.present import PresentListCreate
 from app.services import present_lists
-from app.services.present_lists import ListNameTaken, create_list
+from app.services.present_lists import ListNameTaken, create_list, delete_list
 
 HTMX = {"HX-Request": "true"}
 
@@ -177,3 +178,111 @@ def test_logged_out_visitor_cannot_add_lists(client, session):
     assert response.status_code == 401
     assert response.headers["HX-Redirect"] == "/login"
     assert list_names(session) == []
+
+
+def remove(client, list_id, htmx=True):
+    return client.post(f"/lists/{list_id}/delete", headers=HTMX if htmx else {}, follow_redirects=False)
+
+
+def list_id(session, name):
+    return session.exec(select(PresentList.id).where(PresentList.name == name)).one()
+
+
+def test_delete_list_with_htmx_returns_only_the_section(client, session):
+    signup(client)
+    add(client, "Birthday")
+    add(client, "Christmas")
+    response = remove(client, list_id(session, "Birthday"))
+    assert response.status_code == 200
+    assert response.text.lstrip().startswith("<section")
+    assert "Deleted “Birthday”" in response.text
+    assert "Birthday</h3>" not in response.text
+    assert list_names(session) == ["Christmas"]
+
+
+def test_deleting_the_last_list_shows_the_empty_state(client, session):
+    signup(client)
+    add(client, "Birthday")
+    assert "No lists yet" in remove(client, list_id(session, "Birthday")).text
+
+
+def test_delete_list_without_javascript_redirects_home(client, session):
+    signup(client)
+    add(client, "Birthday")
+    response = remove(client, list_id(session, "Birthday"), htmx=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert list_names(session) == []
+
+
+def test_deleted_name_can_be_used_again(client, session):
+    signup(client)
+    add(client, "Birthday")
+    remove(client, list_id(session, "Birthday"))
+    assert add(client, "Birthday").status_code == 200
+
+
+def test_deleting_removes_presents_and_purchases_without_reading_purchases(client, session, engine):
+    signup(client, "sarah")
+    sarah = session.exec(select(User)).one()
+    signup(client, "andy")
+    add(client, "Birthday")
+    add(client, "Christmas")
+    for name in ["Birthday", "Christmas"]:
+        present = Present(present_list_id=list_id(session, name), name=f"{name} socks")
+        session.add(present)
+        session.flush()
+        session.add(Purchase(present_id=present.id, bought_by_id=sarah.id))
+    session.commit()
+    birthday_id = list_id(session, "Birthday")
+    session.rollback()
+
+    statements = []
+    event.listen(engine, "before_cursor_execute", lambda conn, cursor, sql, *args: statements.append(sql))
+    assert remove(client, birthday_id).status_code == 200
+    assert not [sql for sql in statements if "purchase" in sql.lower()]
+
+    assert [present.name for present in session.exec(select(Present))] == ["Christmas socks"]
+    assert len(session.exec(select(Purchase)).all()) == 1
+
+
+def test_deleting_a_list_that_is_gone(client, session):
+    signup(client)
+    add(client, "Birthday")
+    birthday_id = list_id(session, "Birthday")
+    remove(client, birthday_id)
+
+    response = remove(client, birthday_id)
+    assert response.status_code == 404
+    assert response.headers["HX-Refresh"] == "true"
+
+    response = remove(client, birthday_id, htmx=False)
+    assert response.status_code == 404
+    assert "That list isn't here" in response.text
+
+
+def test_cannot_delete_someone_elses_list(client, session):
+    signup(client, "andy")
+    add(client, "Birthday")
+    birthday_id = list_id(session, "Birthday")
+    signup(client, "sarah")
+    theirs, missing = remove(client, birthday_id), remove(client, 9999)
+    assert theirs.status_code == missing.status_code == 404
+    assert theirs.text == missing.text
+    assert list_names(session) == ["Birthday"]
+
+
+def test_logged_out_visitor_cannot_delete_lists(client, session):
+    signup(client)
+    add(client, "Birthday")
+    client.cookies.clear()
+    assert remove(client, list_id(session, "Birthday")).headers["HX-Redirect"] == "/login"
+    assert list_names(session) == ["Birthday"]
+
+
+def test_deleting_leaves_the_commit_to_the_caller(client, session):
+    signup(client)
+    add(client, "Birthday")
+    delete_list(session, session.exec(select(User)).one(), list_id(session, "Birthday"))
+    session.rollback()
+    assert list_names(session) == ["Birthday"]

@@ -6,7 +6,7 @@ Nothing here may load purchases: owners must never learn what's been bought for 
 from typing import NamedTuple
 
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, delete, func, select
 
 from app.models import Present, PresentList, User
 from app.schema.present import PresentListCreate
@@ -14,6 +14,10 @@ from app.schema.present import PresentListCreate
 
 class ListNameTaken(Exception):
     """The owner already has a list with this name (ignoring case)."""
+
+
+class ListNotFound(Exception):
+    """No such list, or it belongs to someone else. Callers can't tell which."""
 
 
 class ListWithCount(NamedTuple):
@@ -51,3 +55,20 @@ def create_list(session: Session, owner: User, data: PresentListCreate) -> Prese
         # Two requests raced past the check above; the unique index caught it.
         raise ListNameTaken from None
     return present_list
+
+
+def delete_list(session: Session, owner: User, list_id: int) -> str:
+    """Delete one of the owner's lists and everything on it. Returns its name.
+
+    One DELETE, so there's nothing to lock: of two requests at once, only one finds the row.
+    The database cascades to presents and purchases. session.delete() would load the purchases.
+    """
+    statement = (
+        delete(PresentList)
+        .where(PresentList.id == list_id, PresentList.owner_id == owner.id)
+        .returning(PresentList.name)
+    )
+    name = session.exec(statement).scalar_one_or_none()
+    if name is None:
+        raise ListNotFound
+    return name

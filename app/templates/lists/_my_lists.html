@@ -1,5 +1,6 @@
 {# The lists section. Included in the full page, and returned alone to htmx. #}
 {% from "macros/forms.html" import field %}
+{% from "macros/icons.html" import cross %}
 <section id="my-lists" aria-labelledby="my-lists-title" class="glass rounded-3xl p-6 sm:p-10">
   <h2 id="my-lists-title" class="text-2xl font-black tracking-tight">My lists</h2>
 
@@ -11,13 +12,28 @@
   </form>
 
   {% if added %}<p role="status" class="mt-3 text-ink-soft wrap-break-word">Added “{{ added }}”.</p>{% endif %}
+  {# Focused because the delete button that had focus is gone #}
+  {% if deleted %}<p role="status" tabindex="-1" autofocus class="mt-3 text-ink-soft wrap-break-word">Deleted “{{ deleted }}”.</p>{% endif %}
 
   {% if lists %}
     <ul class="mt-8 grid gap-4 sm:grid-cols-2">
       {% for present_list, present_count in lists %}
         <li class="card">
-          <h3 class="text-lg font-bold wrap-break-word">{{ present_list.name }}</h3>
-          <p class="mt-1 text-ink-soft">{{ present_count }} present{{ "" if present_count == 1 else "s" }}</p>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h3 class="text-lg font-bold wrap-break-word">{{ present_list.name }}</h3>
+              <p class="mt-1 text-ink-soft">{{ present_count }} present{{ "" if present_count == 1 else "s" }}</p>
+            </div>
+            <form method="post" action="/lists/{{ present_list.id }}/delete" class="-mt-2 -mr-2.5 shrink-0"
+                  hx-post="/lists/{{ present_list.id }}/delete" hx-target="#my-lists" hx-swap="outerHTML"
+                  hx-disabled-elt="find button"
+                  hx-confirm="Delete “{{ present_list.name }}” and everything on it? This can't be undone.">
+              <button type="submit" aria-label="Delete {{ present_list.name }}" class="btn-icon">{{ cross() }}</button>
+            </form>
+          </div>
+          <button type="button" aria-label="Expand list: {{ present_list.name }}" class="btn-quiet mt-4"
+                  command="show-modal" commandfor="list-{{ present_list.id }}">Expand list</button>
+          {% include "lists/_list_modal.html" %}
         </li>
       {% endfor %}
     </ul>

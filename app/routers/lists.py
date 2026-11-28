@@ -9,7 +9,7 @@ from app.dependencies.database import SessionDep
 from app.dependencies.templates import templates
 from app.routers.helpers import form_errors, is_htmx, redirect
 from app.schema.present import PresentListCreate
-from app.services.present_lists import ListNameTaken, create_list, get_lists_with_counts
+from app.services.present_lists import ListNameTaken, create_list, delete_list, get_lists_with_counts
 
 router = APIRouter()
 
@@ -33,4 +33,18 @@ def add_list(request: Request, session: SessionDep, user: CurrentUserDep, name: 
 
     if is_htmx(request):
         return show_lists(added=present_list.name)
+    return redirect("/")
+
+
+@router.post("/lists/{list_id}/delete", response_class=HTMLResponse)
+def remove_list(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int):
+    name = delete_list(session, user, list_id)  # raises ListNotFound, handled in app.exception_handlers
+    session.commit()
+
+    if is_htmx(request):
+        return templates.TemplateResponse(
+            request,
+            "lists/_my_lists.html",
+            {"user": user, "lists": get_lists_with_counts(session, user), "deleted": name},
+        )
     return redirect("/")
