@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     app_name: str = "hushlst"
     debug: bool = False
     environment: Literal["development", "production"] = "development"
+    app_url: str = "http://localhost:8000"  # used to build full links, e.g. password resets
     database_url: str | None = None  # Supabase connection string, required in production
 
     @model_validator(mode="after")

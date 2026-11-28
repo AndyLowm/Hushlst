@@ -28,3 +28,4 @@ CleanStr = Annotated[str, BeforeValidator(_if_str(collapse_whitespace))]
 PersonName = Annotated[CleanStr, StringConstraints(min_length=1, max_length=50)]
 # For multi-line text such as notes: trim the ends but keep internal line breaks.
 StrippedStr = Annotated[str, BeforeValidator(_if_str(_strip))]
+Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Log in · hushlst{% endblock %}
+{% block content %}
+  <h1>Log in</h1>
+  {% if reset %}<p role="status">Your password has been changed. Log in with your new password.</p>{% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <p>
+      <label for="login">Username or email</label><br>
+      <input id="login" name="login" value="{{ login }}" required autocomplete="username">
+    </p>
+    <p>
+      <label for="password">Password</label><br>
+      <input id="password" name="password" type="password" required autocomplete="current-password">
+    </p>
+    <button type="submit">Log in</button>
+  </form>
+  <p>Forgotten your password? Ask your family's owner to send you a reset link.</p>
+  <p>New here? <a href="/signup">Sign up</a></p>
+{% endblock %}

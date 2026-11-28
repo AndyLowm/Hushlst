@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 templates. The database models (`app/models/`), input schemas with normalising types (`app/schema/`), text clean-up helpers (`app/utils.py`) and Alembic migrations (`migrations/`) are in place. `routers/` and `services/` are still empty. Tests are in `tests/` and use an in-memory SQLite engine from `tests/conftest.py`.
+hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 templates. The database models (`app/models/`), input schemas with normalising types (`app/schema/`), text clean-up helpers (`app/utils.py`) and Alembic migrations (`migrations/`) are in place. In-house auth (sign-up, login, database-backed sessions, password reset links without email) is built in `app/services/auth.py`, `app/services/password_reset.py`, `app/dependencies/auth.py` and `app/routers/auth.py`. Tests are in `tests/`. `tests/conftest.py` provides `engine`, `session` and `client` fixtures on an in-memory SQLite database.
 
 ## Tooling and commands
 
@@ -16,6 +16,7 @@ Dependencies are managed with **uv** and Python **3.14** (`.python-version`, `re
 - Run tests: `uv run pytest`
 - Run a single test: `uv run pytest tests/test_file.py::test_name`
 - Create a migration after changing models: `uv run alembic revision --autogenerate -m "describe change"`. Always read the generated file: autogenerate skips expression indexes (such as `lower(name)`) on SQLite, so those must be added by hand.
+- Print a password reset link (admin fallback): `uv run python -m app.scripts.reset_password <username or email>`
 - Apply migrations: `uv run alembic upgrade head`. Undo the last one: `uv run alembic downgrade -1`. Check models and DB match: `uv run alembic check`.
 
 No linter, formatter or type checker is configured yet.
@@ -29,3 +30,11 @@ No linter, formatter or type checker is configured yet.
 - SQLite foreign keys are enforced via `enable_sqlite_foreign_keys()` in `app/dependencies/database.py`.
 - Text input is normalised in the Pydantic schemas (`app/schema/types.py`), not on the `table=True` models, which skip validation.
 - `app/static/css/output.css` is gitignored, which means CSS is meant to be a build output (likely a Tailwind CLI build). Static assets go under `app/static/`.
+
+## Auth
+
+- Protected routes declare `user: CurrentUserDep` (redirects logged-out visitors to `/login`); pages that work either way use `OptionalUserDep`. Both live in `app/dependencies/auth.py`.
+- Passwords are hashed with pwdlib (Argon2). Session cookies and reset links hold random tokens; the database stores only their SHA-256 hash (`hash_token` in `app/utils.py`).
+- There is no email. Reset links are made with `create_reset_token()` and delivered by a person: the family owner (passing `created_by`) or the admin CLI. A reset uses up the token, deletes the user's sessions and their other unused tokens.
+- SQLite returns naive datetimes; wrap them in `as_utc()` before comparing with `datetime.now(UTC)`.
+- Business rules belong in `app/services/`; routes stay thin. Templates come from `app/dependencies/templates.py`.

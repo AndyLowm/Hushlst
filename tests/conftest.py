@@ -1,17 +1,39 @@
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.dependencies.database import enable_sqlite_foreign_keys
+from app.dependencies.database import enable_sqlite_foreign_keys, get_session
+from app.main import app
 
 
 @pytest.fixture
-def session():
+def engine():
+    """A fresh in-memory SQLite database per test, built straight from the models."""
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     enable_sqlite_foreign_keys(engine)
     SQLModel.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session(engine):
     with Session(engine) as session:
         yield session
-    engine.dispose()
+
+
+@pytest.fixture
+def client(engine):
+    """A test browser for the app, wired to the test database."""
+
+    def get_test_session():
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = get_test_session
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()

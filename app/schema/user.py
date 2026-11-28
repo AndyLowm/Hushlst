@@ -1,12 +1,16 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from app.schema.types import Email, PersonName, Username
+from app.schema.types import Email, Password, PersonName, Username
 
 
 class UserCreate(BaseModel):
     username: Username
     email: Email
-    password: str = Field(min_length=8, max_length=128)
+    password: Password
     first_name: PersonName
     last_name: PersonName | None = None
     nickname: PersonName | None = None
+
+
+class PasswordResetForm(BaseModel):
+    password: Password

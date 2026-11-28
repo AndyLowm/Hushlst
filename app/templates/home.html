@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+  {% if user %}
+    <h1>Welcome, {{ user.display_name }}</h1>
+    <p>Your present lists will live here.</p>
+  {% else %}
+    <h1>hushlst</h1>
+    <p>Share present wish lists with your family, and keep what's been bought a secret.</p>
+    <p><a href="/signup">Sign up</a> or <a href="/login">log in</a></p>
+  {% endif %}
+{% endblock %}

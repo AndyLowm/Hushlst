@@ -12,8 +12,18 @@ SQLModel.metadata.naming_convention = {
 }
 
 # Import every table model here so SQLModel.metadata (Alembic, tests) sees them all.
+from app.models.auth import PasswordResetToken, UserSession  # noqa: E402
 from app.models.family import Family, FamilyMember  # noqa: E402
 from app.models.present import Present, PresentList, Purchase  # noqa: E402
 from app.models.user import User  # noqa: E402
 
-__all__ = ["Family", "FamilyMember", "Present", "PresentList", "Purchase", "User"]
+__all__ = [
+    "Family",
+    "FamilyMember",
+    "PasswordResetToken",
+    "Present",
+    "PresentList",
+    "Purchase",
+    "User",
+    "UserSession",
+]
