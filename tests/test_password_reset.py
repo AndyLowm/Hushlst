@@ -1,12 +1,19 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlmodel import select
 
 from app.models import PasswordResetToken, User, UserSession
 from app.scripts.reset_password import main as reset_password_cli
 from app.scripts.reset_password import make_reset_message
 from app.services.auth import authenticate, create_session, hash_password
-from app.services.password_reset import create_reset_token, get_valid_reset_token, reset_link, reset_password
+from app.services.password_reset import (
+    InvalidResetToken,
+    create_reset_token,
+    get_valid_reset_token,
+    reset_link,
+    reset_password,
+)
 from app.utils import hash_token
 
 
@@ -141,3 +148,16 @@ def test_cli_saves_the_token_it_prints(engine, session, monkeypatch, capsys):
     assert reset_password_cli(["sarah"]) == 0
     raw_token = capsys.readouterr().out.strip().rsplit("/reset/", 1)[1]
     assert get_valid_reset_token(session, raw_token) is not None
+
+
+def test_posting_an_invalid_token_shows_the_invalid_link_page(client):
+    response = reset(client, "made-up")
+    assert response.status_code == 400
+    assert "This reset link doesn't work" in response.text
+
+
+def test_services_raise_for_an_invalid_token(session):
+    with pytest.raises(InvalidResetToken):
+        get_valid_reset_token(session, "made-up")
+    with pytest.raises(InvalidResetToken):
+        reset_password(session, "made-up", "new-password")

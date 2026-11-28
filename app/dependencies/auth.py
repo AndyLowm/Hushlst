@@ -13,7 +13,7 @@ SESSION_COOKIE = "hushlst_session"
 
 
 class LoginRequired(Exception):
-    """Raised for logged-out visitors on protected pages; app.main turns it into a redirect."""
+    """Raised for logged-out visitors on protected pages; app.exception_handlers turns it into a redirect."""
 
 
 def get_optional_user(request: Request, session: SessionDep) -> User | None:

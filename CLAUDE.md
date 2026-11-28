@@ -15,6 +15,7 @@ Dependencies are managed with **uv** and Python **3.14** (`.python-version`, `re
 - Add a dependency: `uv add <pkg>` (dev-only: `uv add --dev <pkg>`)
 - Run the dev server: `uv run fastapi dev` (the entrypoint is set in `pyproject.toml` under `[tool.fastapi]` as `app.main:app`, so `app/main.py` must define `app = FastAPI(...)`)
 - Run tests: `uv run pytest`
+- Run the row-locking tests (skipped otherwise; they need Postgres and work in a throwaway schema): `TEST_DATABASE_URL=postgresql+psycopg://localhost/<db> uv run pytest tests/test_locking.py`
 - Run a single test: `uv run pytest tests/test_file.py::test_name`
 - Create a migration after changing models: `uv run alembic revision --autogenerate -m "describe change"`. Always read the generated file: autogenerate skips expression indexes (such as `lower(name)`) on SQLite, so those must be added by hand.
 - Print a password reset link (admin fallback): `uv run python -m app.scripts.reset_password <username or email>`
@@ -45,4 +46,4 @@ No linter, formatter or type checker is configured yet.
 - Passwords are hashed with pwdlib (Argon2). Session cookies and reset links hold random tokens; the database stores only their SHA-256 hash (`hash_token` in `app/utils.py`).
 - There is no email. Reset links are made with `create_reset_token()` and delivered by a person: the family owner (passing `created_by`) or the admin CLI. A reset uses up the token, deletes the user's sessions and their other unused tokens.
 - SQLite returns naive datetimes; wrap them in `as_utc()` before comparing with `datetime.now(UTC)`.
-- Business rules belong in `app/services/`; routes stay thin. Services never commit or roll back: they `flush()` when they need an id or a constraint check. Routes (and script `main()`s) call `session.commit()` once, before building the success response, and `session.rollback()` if a failed flush is handled and the request carries on. Templates come from `app/dependencies/templates.py`.
+- Business rules belong in `app/services/`; routes stay thin. Services never commit or roll back: they `flush()` when they need an id or a constraint check. Custom exceptions from services are turned into responses in `app/exception_handlers.py`; routes only catch one to re-render a form. Lock with `with_for_update()` where a request reads, decides, then writes (see `lock_user`). Routes (and script `main()`s) call `session.commit()` once, before building the success response, and `session.rollback()` if a failed flush is handled and the request carries on. Templates come from `app/dependencies/templates.py`.

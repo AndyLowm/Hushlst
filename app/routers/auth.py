@@ -15,7 +15,7 @@ from app.dependencies.templates import templates
 from app.routers.helpers import form_errors, redirect
 from app.schema.user import PasswordResetForm, UserCreate
 from app.services.auth import RegistrationError, authenticate, create_session, delete_session, register_user
-from app.services.password_reset import InvalidResetToken, get_valid_reset_token, reset_password
+from app.services.password_reset import get_valid_reset_token, reset_password
 
 router = APIRouter()
 
@@ -113,8 +113,7 @@ def logout(request: Request, session: SessionDep):
 
 @router.get("/reset/{token}", response_class=HTMLResponse)
 def reset_page(request: Request, session: SessionDep, token: str):
-    if get_valid_reset_token(session, token) is None:
-        return templates.TemplateResponse(request, "auth/reset_invalid.html", status_code=400)
+    get_valid_reset_token(session, token)  # raises InvalidResetToken, handled in app.exception_handlers
     return templates.TemplateResponse(request, "auth/reset_password.html", {"token": token, "error": None})
 
 
@@ -138,10 +137,7 @@ def reset(
     except ValidationError as exc:
         return show_error(form_errors(exc)["password"])
 
-    try:
-        reset_password(session, token, data.password)
-    except InvalidResetToken:
-        return templates.TemplateResponse(request, "auth/reset_invalid.html", status_code=400)
+    reset_password(session, token, data.password)
     session.commit()
 
     response = redirect("/login?reset=1")

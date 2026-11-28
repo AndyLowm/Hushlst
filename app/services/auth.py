@@ -69,12 +69,30 @@ def register_user(session: Session, data: UserCreate) -> User:
     return user
 
 
+def lock_user(session: Session, user_id: int) -> User | None:
+    """Lock a user's row until the route commits or rolls back (Postgres only; SQLite ignores it)."""
+    statement = (
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)  # read what's in the database now, not what we loaded earlier
+    )
+    return session.exec(statement).first()
+
+
 def authenticate(session: Session, login: str, password: str) -> User | None:
     user = find_user_by_login(session, login)
     if user is None:
         verify_password(password, _DUMMY_HASH)
         return None
-    if not verify_password(password, user.password_hash):
+    checked_hash = user.password_hash
+    if not verify_password(password, checked_hash):
+        return None
+
+    # A password reset may have finished during the slow check above. The lock also makes
+    # any reset wait for this login's session, so "log out everywhere" doesn't miss it.
+    user = lock_user(session, user.id)
+    if user is None or user.password_hash != checked_hash:
         return None
     return user
 
