@@ -4,19 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}hushlst{% endblock %}</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/output.css">
 </head>
-<body>
-  <header>
-    <a href="/">hushlst</a>
+<body class="flex min-h-dvh flex-col px-4 py-4 sm:px-6">
+  <header class="glass mx-auto flex w-full max-w-5xl items-center justify-between gap-4 rounded-2xl px-4 py-2">
+    <a href="/" class="flex min-h-11 shrink-0 items-center gap-3 rounded-lg text-xl font-black tracking-tight">
+      <img src="/static/img/logo.svg" alt="" width="32" height="32">
+      hushlst
+    </a>
     {% if user %}
-      <span>Hi {{ user.display_name }}</span>
-      <form method="post" action="/logout" style="display:inline">
-        <button type="submit">Log out</button>
-      </form>
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="hidden truncate sm:block">Hi {{ user.display_name }}</span>
+        <form method="post" action="/logout" class="shrink-0">
+          <button type="submit" class="btn-quiet">Log out</button>
+        </form>
+      </div>
     {% endif %}
   </header>
-  <main>
+  <main class="mx-auto flex w-full max-w-5xl grow flex-col justify-center py-8 sm:py-12">
     {% block content %}{% endblock %}
   </main>
 </body>

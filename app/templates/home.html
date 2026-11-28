@@ -1,11 +1,25 @@
 {% extends "base.html" %}
 {% block content %}
   {% if user %}
-    <h1>Welcome, {{ user.display_name }}</h1>
-    <p>Your present lists will live here.</p>
+    <div class="orbs mx-auto w-full max-w-3xl">
+      <section class="glass rounded-3xl p-6 sm:p-10">
+        <h1 class="text-4xl font-black tracking-tight wrap-break-word sm:text-5xl">Welcome, {{ user.display_name }}</h1>
+        <p class="mt-4 text-lg text-ink-soft">Your present lists will live here.</p>
+      </section>
+    </div>
   {% else %}
-    <h1>hushlst</h1>
-    <p>Share present wish lists with your family, and keep what's been bought a secret.</p>
-    <p><a href="/signup">Sign up</a> or <a href="/login">log in</a></p>
+    <div class="orbs mx-auto w-full max-w-3xl">
+      <section class="glass grid items-center gap-8 rounded-3xl p-6 sm:grid-cols-[auto_1fr] sm:gap-10 sm:p-12">
+        <img src="/static/img/logo.svg" alt="" width="200" height="200" class="size-28 sm:size-40">
+        <div>
+          <h1 class="text-5xl font-black tracking-tight sm:text-6xl">hushlst</h1>
+          <p class="mt-4 text-lg text-ink-soft">Share present wish lists with your family, and keep what's been bought a secret.</p>
+          <div class="mt-7 flex flex-wrap gap-3">
+            <a href="/signup" class="btn">Sign up</a>
+            <a href="/login" class="btn-quiet">Log in</a>
+          </div>
+        </div>
+      </section>
+    </div>
   {% endif %}
 {% endblock %}

@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Link expired · hushlst{% endblock %}
 {% block content %}
-  <h1>This reset link doesn't work</h1>
-  <p>It may have expired (links last 24 hours) or already been used. Ask your family's owner for a new one.</p>
-  <p><a href="/login">Back to log in</a></p>
+  <div class="orbs mx-auto w-full max-w-md">
+    <section class="glass rounded-3xl p-6 sm:p-10">
+      <h1 class="text-4xl font-black tracking-tight text-balance">This reset link doesn't work</h1>
+      <p class="mt-4 text-ink-soft">It may have expired (links last 24 hours) or already been used. Ask your family's owner for a new one.</p>
+      <p class="mt-6"><a href="/login" class="btn">Back to log in</a></p>
+    </section>
+  </div>
 {% endblock %}

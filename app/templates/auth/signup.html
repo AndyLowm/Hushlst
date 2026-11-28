@@ -1,26 +1,22 @@
 {% extends "base.html" %}
+{% from "macros/forms.html" import field %}
 {% block title %}Sign up · hushlst{% endblock %}
-{% macro field(name, label, type="text", required=true, autocomplete=none) %}
-  <p>
-    <label for="{{ name }}">{{ label }}{% if not required %} (optional){% endif %}</label><br>
-    <input id="{{ name }}" name="{{ name }}" type="{{ type }}"
-           {% if type != "password" %}value="{{ values.get(name, '') }}"{% endif %}
-           {% if required %}required{% endif %}
-           {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
-           {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
-    {% if errors.get(name) %}<br><small id="{{ name }}-error">{{ errors[name] }}</small>{% endif %}
-  </p>
-{% endmacro %}
 {% block content %}
-  <h1>Sign up</h1>
-  <form method="post" action="/signup" novalidate>
-    {{ field("username", "Username", autocomplete="username") }}
-    {{ field("email", "Email", type="email", autocomplete="email") }}
-    {{ field("password", "Password (at least 8 characters)", type="password", autocomplete="new-password") }}
-    {{ field("first_name", "First name", autocomplete="given-name") }}
-    {{ field("last_name", "Last name", required=false, autocomplete="family-name") }}
-    {{ field("nickname", "Nickname: what your family calls you", required=false) }}
-    <button type="submit">Create account</button>
-  </form>
-  <p>Already have an account? <a href="/login">Log in</a></p>
+  <div class="orbs mx-auto w-full max-w-xl">
+    <section class="glass rounded-3xl p-6 sm:p-10">
+      <h1 class="text-4xl font-black tracking-tight">Sign up</h1>
+      <form method="post" action="/signup" novalidate class="mt-6 grid gap-5">
+        {{ field("username", "Username", autocomplete="username", value=values.get("username", ""), error=errors.get("username")) }}
+        {{ field("email", "Email", type="email", autocomplete="email", value=values.get("email", ""), error=errors.get("email")) }}
+        {{ field("password", "Password (at least 8 characters)", type="password", autocomplete="new-password", error=errors.get("password")) }}
+        <div class="grid gap-5 sm:grid-cols-2">
+          {{ field("first_name", "First name", autocomplete="given-name", value=values.get("first_name", ""), error=errors.get("first_name")) }}
+          {{ field("last_name", "Last name", required=false, autocomplete="family-name", value=values.get("last_name", ""), error=errors.get("last_name")) }}
+        </div>
+        {{ field("nickname", "Nickname: what your family calls you", required=false, value=values.get("nickname", ""), error=errors.get("nickname")) }}
+        <button type="submit" class="btn">Create account</button>
+      </form>
+      <p class="mt-6">Already have an account? <a href="/login" class="link">Log in</a></p>
+    </section>
+  </div>
 {% endblock %}

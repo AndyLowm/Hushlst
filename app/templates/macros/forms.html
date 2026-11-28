@@ -1,0 +1,16 @@
+{% macro field(name, label, type="text", required=true, autocomplete=none, value="", error=none, minlength=none) %}
+  <div>
+    <label for="{{ name }}" class="mb-1.5 block font-bold">{{ label }}{% if not required %} <span class="font-normal text-ink-soft">(optional)</span>{% endif %}</label>
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}" class="field-input"
+           {% if type != "password" %}value="{{ value }}"{% endif %}
+           {% if required %}required{% endif %}
+           {% if minlength %}minlength="{{ minlength }}"{% endif %}
+           {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+           {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+    {% if error %}<p id="{{ name }}-error" class="mt-1.5 text-sm font-bold text-glow">{{ error }}</p>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro alert(message, role="alert") %}
+  <p role="{{ role }}" class="alert mt-5">{{ message }}</p>
+{% endmacro %}
