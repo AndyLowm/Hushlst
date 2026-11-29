@@ -1,0 +1,30 @@
+{# One present, read-only until Edit is clicked. A screen in the list's modal. Never read present.purchase here. #}
+{% set body = "list-" ~ present_list.id ~ "-body" %}
+{% set prefix = "list-" ~ present_list.id %}
+{% set present_url = "/lists/" ~ present_list.id ~ "/presents/" ~ present.id %}
+<div id="{{ body }}">
+  <a href="/lists/{{ present_list.id }}" class="btn-quiet mt-5"
+     hx-get="/lists/{{ present_list.id }}" hx-target="#{{ body }}" hx-swap="outerHTML">Back to list</a>
+
+  {# Focus starts up here so long notes don't open scrolled to the bottom #}
+  <h3{% if not editing %} tabindex="-1" autofocus{% endif %} class="mt-6 text-lg font-bold wrap-break-word">{% if editing %}Edit {% endif %}{{ present.name }}</h3>
+  {# Saving isn't wired up yet #}
+  <fieldset class="mt-4 grid min-w-0 gap-4"{% if not editing %} disabled{% endif %}>
+    <legend class="sr-only">Present details</legend>
+    {% with autofocus_name = editing %}{% include "lists/_present_fields.html" %}{% endwith %}
+  </fieldset>
+
+  <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+    {% if editing %}
+      <a href="{{ present_url }}" class="btn-quiet"
+         hx-get="{{ present_url }}" hx-target="#{{ body }}" hx-swap="outerHTML">Cancel</a>
+    {% else %}
+      <a href="{{ present_url }}/edit" class="btn"
+         hx-get="{{ present_url }}/edit" hx-target="#{{ body }}" hx-swap="outerHTML">Edit</a>
+      {# Only web addresses become links, so a javascript: one can't run #}
+      {% if present.url and present.url.lower().startswith(("http://", "https://")) %}
+        <a href="{{ present.url }}" target="_blank" rel="noopener noreferrer" class="link">View online<span class="sr-only">: {{ present.name }} (opens in a new tab)</span></a>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

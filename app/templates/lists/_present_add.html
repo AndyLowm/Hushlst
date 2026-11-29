@@ -1,0 +1,14 @@
+{# The add present screen. Swaps places with _list_body.html inside the list's modal. #}
+{% set prefix = "list-" ~ present_list.id %}
+<div id="{{ prefix }}-body">
+  <a href="/lists/{{ present_list.id }}" class="btn-quiet mt-5"
+     hx-get="/lists/{{ present_list.id }}" hx-target="#{{ prefix }}-body" hx-swap="outerHTML">Back to list</a>
+
+  <h3 class="mt-6 text-lg font-bold">Add a present</h3>
+  <form method="post" action="/add_present/{{ present_list.id }}" novalidate
+        hx-post="/add_present/{{ present_list.id }}" hx-target="#{{ prefix }}-body" hx-swap="outerHTML"
+        hx-disabled-elt="find button" class="mt-4 grid gap-4">
+    {% with autofocus_name = true %}{% include "lists/_present_fields.html" %}{% endwith %}
+    <button type="submit" class="btn">Save present</button>
+  </form>
+</div>

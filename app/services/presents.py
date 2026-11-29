@@ -5,13 +5,28 @@ Nothing here may load purchases: owners must never learn what's been bought for 
 
 from sqlmodel import Session, func, select
 
-from app.models import Present, User
+from app.models import Present, PresentList, User
 from app.schema.present import PresentCreate
 from app.services.present_lists import lock_list
 
 
 class PresentExists(Exception):
     """The list already has a present with this name (ignoring case)."""
+
+
+class PresentNotFound(Exception):
+    """No such present on that list, or the list belongs to someone else. Callers can't tell which."""
+
+
+def get_present(session: Session, owner: User, list_id: int, present_id: int) -> Present:
+    present = session.exec(
+        select(Present)
+        .join(PresentList, PresentList.id == Present.present_list_id)
+        .where(Present.id == present_id, PresentList.id == list_id, PresentList.owner_id == owner.id)
+    ).first()
+    if present is None:
+        raise PresentNotFound
+    return present
 
 
 def add_present_to_list(session: Session, user: User, list_id: int, data: PresentCreate) -> Present:

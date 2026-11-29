@@ -1,0 +1,10 @@
+{# A present's form fields, filled from values and errors. prefix keeps the ids unique on the page. #}
+{% from "macros/forms.html" import field %}
+{{ field("name", "Present name", id=prefix ~ "-name", autocomplete="off", value=values.name or "", error=errors.name, maxlength=200, autofocus=autofocus_name) }}
+<div>
+  <label for="{{ prefix }}-notes" class="mb-1.5 block font-bold">Notes <span class="font-normal text-ink-soft">(optional)</span></label>
+  {# Grows with its text, as a disabled one can't be scrolled in every browser #}
+  <textarea id="{{ prefix }}-notes" name="notes" rows="3" class="field-input field-sizing-content min-h-24">{{ values.notes or "" }}</textarea>
+</div>
+{{ field("url", "Link", id=prefix ~ "-url", type="url", required=false, autocomplete="off", value=values.url or "", error=errors.url, maxlength=2048) }}
+{{ field("price", "Price in £", id=prefix ~ "-price", required=false, autocomplete="off", value=values.price or "", error=errors.price) }}

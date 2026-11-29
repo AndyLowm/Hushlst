@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from app.dependencies.auth import CurrentUserDep
 from app.dependencies.database import SessionDep
 from app.dependencies.templates import templates
-from app.routers.helpers import form_errors, is_htmx, redirect
+from app.routers.helpers import form_errors, is_htmx, redirect, show_list_screen
 from app.schema.present import PresentListCreate
 from app.services.present_lists import ListNameTaken, create_list, delete_list, get_lists_with_counts
 
@@ -34,6 +34,11 @@ def add_list(request: Request, session: SessionDep, user: CurrentUserDep, name: 
     if is_htmx(request):
         return show_lists(added=present_list.name)
     return redirect("/")
+
+
+@router.get("/lists/{list_id}", response_class=HTMLResponse)
+def show_list(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int):
+    return show_list_screen(request, session, user, list_id, "lists/_list_body.html")
 
 
 @router.post("/lists/{list_id}/delete", response_class=HTMLResponse)

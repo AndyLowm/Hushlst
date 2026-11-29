@@ -3,6 +3,11 @@
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
+from sqlmodel import Session
+
+from app.dependencies.templates import templates
+from app.models import User
+from app.services.present_lists import get_list, get_lists_with_counts
 
 FRIENDLY_MESSAGES = {
     ("username", "string_pattern_mismatch"): "Usernames can only use letters, numbers, dots, dashes and underscores.",
@@ -43,3 +48,24 @@ def redirect(url: str) -> RedirectResponse:
 
 def is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
+
+
+def show_list_screen(
+    request: Request, session: Session, user: User, list_id: int, screen: str, status_code: int = 200, **context
+):
+    """Show one of the screens in a list's modal.
+
+    htmx gets just the screen; without JavaScript it's the whole page with that modal open.
+    """
+    context |= {
+        "user": user,
+        "present_list": get_list(session, user, list_id),
+        "open_list_id": list_id,
+        "screen": screen,
+    }
+    if is_htmx(request):
+        template = screen
+    else:
+        template = "lists/index.html"
+        context["lists"] = get_lists_with_counts(session, user)
+    return templates.TemplateResponse(request, template, context, status_code=status_code)

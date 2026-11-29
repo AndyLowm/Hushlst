@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}List not found · hushlst{% endblock %}
+{% block title %}{{ thing | capitalize }} not found · hushlst{% endblock %}
 {% block content %}
   <div class="orbs mx-auto w-full max-w-md">
     <section class="glass rounded-3xl p-6 sm:p-10">
-      <h1 class="text-4xl font-black tracking-tight text-balance">That list isn't here</h1>
+      <h1 class="text-4xl font-black tracking-tight text-balance">That {{ thing }} isn't here</h1>
       <p class="mt-4 text-ink-soft">It may have already been deleted.</p>
       <p class="mt-6"><a href="/" class="btn">Back to my lists</a></p>
     </section>

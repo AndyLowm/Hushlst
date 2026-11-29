@@ -9,6 +9,8 @@ from app.schema.present import PresentCreate
 from app.services.presents import add_present_to_list
 
 HTMX = {"HX-Request": "true"}
+SCREENS = ["/lists/{}", "/add_present/{}"]
+PRESENT_SCREENS = ["/lists/{}/presents/{}", "/lists/{}/presents/{}/edit"]
 
 
 def signup(client, username="andy"):
@@ -42,6 +44,50 @@ def presents(session):
 def list_id(client, session):
     signup(client)
     return make_list(client, session)
+
+
+@pytest.mark.parametrize("path", SCREENS)
+def test_screen_with_htmx_is_just_the_modal_body(client, list_id, path):
+    response = client.get(path.format(list_id), headers=HTMX)
+    assert response.status_code == 200
+    assert response.text.count(f'<div id="list-{list_id}-body">') == 1
+    assert "<html" not in response.text
+    assert "<dialog" not in response.text
+    assert ("Save present" in response.text) == (path == "/add_present/{}")
+    assert response.text.count(" autofocus") == 1
+
+
+@pytest.mark.parametrize("path", SCREENS)
+def test_screen_without_javascript_opens_only_that_list(client, session, list_id, path):
+    make_list(client, session, "Christmas")
+    response = client.get(path.format(list_id))
+    assert response.status_code == 200
+    assert "<html" in response.text
+    assert response.text.count('class="modal" open>') == 1
+    assert response.text.count("Save present") == (path == "/add_present/{}")
+    assert response.text.count(" autofocus") == 1
+
+
+@pytest.mark.parametrize("path", SCREENS)
+def test_cannot_open_screens_of_someone_elses_list(client, session, list_id, path):
+    signup(client, "sarah")
+    for headers in (HTMX, {}):
+        theirs = client.get(path.format(list_id), headers=headers)
+        missing = client.get(path.format(9999), headers=headers)
+        assert theirs.status_code == missing.status_code == 404
+        assert theirs.text == missing.text
+
+
+@pytest.mark.parametrize("path", SCREENS)
+def test_logged_out_visitor_cannot_open_screens(client, list_id, path):
+    client.cookies.clear()
+    assert client.get(path.format(list_id), follow_redirects=False).headers["location"] == "/login"
+
+
+def test_home_page_opens_no_modal_and_has_no_present_forms(client, list_id):
+    page = client.get("/").text
+    assert 'class="modal" open>' not in page
+    assert "Save present" not in page
 
 
 def test_add_present_with_htmx_returns_the_modal_body_and_count(client, session, list_id):
@@ -97,7 +143,7 @@ def test_bad_input_is_rejected(client, session, list_id, data, message):
     response = add(client, list_id, **data)
     assert response.status_code == 400
     assert message.replace("'", "&#39;") in response.text
-    assert "<details class=\"open:w-full\" open>" in response.text
+    assert "Save present" in response.text
     assert presents(session) == []
 
 
@@ -165,12 +211,89 @@ def test_adding_never_reads_purchases(client, session, engine, list_id):
     add(client, list_id, name="Socks")
     add(client, list_id, name="Socks")
     add(client, list_id, name="", htmx=False)
+    for path in SCREENS:
+        client.get(path.format(list_id))
+        client.get(path.format(list_id), headers=HTMX)
+    for path in PRESENT_SCREENS:
+        assert client.get(path.format(list_id, 1)).status_code == 200
     assert statements
     assert not [sql for sql in statements if "purchase" in sql.lower()]
 
 
 def test_field_ids_are_unique_on_the_page(client, session, list_id):
     make_list(client, session, "Christmas")
-    page = client.get("/").text
+    page = client.get(f"/add_present/{list_id}").text
     for element_id in ["name", f"list-{list_id}-name", f"list-{list_id}-notes", f"list-{list_id}-body"]:
         assert page.count(f' id="{element_id}"') == 1
+
+
+def test_list_shows_only_names_and_prices(client, session, list_id):
+    body = add(client, list_id, name="Lego", notes="The big one", url="https://example.com", price="12.5").text
+    present_id = presents(session)[0].id
+    assert f'href="/lists/{list_id}/presents/{present_id}"' in body
+    assert "Lego" in body and "£12.50" in body
+    assert "The big one" not in body
+    assert "https://example.com" not in body
+
+
+@pytest.mark.parametrize("path", PRESENT_SCREENS)
+def test_present_screen_is_filled_in_and_only_editable_when_editing(client, session, list_id, path):
+    add(client, list_id, name="Lego", notes="</textarea><b>", url="https://example.com", price="12.5")
+    present_id = presents(session)[0].id
+    response = client.get(path.format(list_id, present_id), headers=HTMX)
+    assert response.status_code == 200
+    assert response.text.count(f'<div id="list-{list_id}-body">') == 1
+    assert "<html" not in response.text
+    for text in ['value="Lego"', "&lt;/textarea&gt;&lt;b&gt;</textarea>", 'value="https://example.com"', 'value="12.50"']:
+        assert text in response.text
+    editing = path.endswith("/edit")
+    assert (" disabled>" in response.text) != editing
+    assert ("Cancel</a>" in response.text) == editing
+    assert ("Edit</a>" in response.text) != editing
+    assert response.text.count(" autofocus") == 1
+
+
+@pytest.mark.parametrize("path", PRESENT_SCREENS)
+def test_present_screen_without_javascript_opens_only_that_list(client, session, list_id, path):
+    make_list(client, session, "Christmas")
+    add(client, list_id, name="Lego")
+    page = client.get(path.format(list_id, presents(session)[0].id)).text
+    assert "<html" in page
+    assert page.count('class="modal" open>') == 1
+    assert page.count('value="Lego"') == 1
+    assert ">None<" not in page and 'value="None"' not in page
+
+
+def test_only_web_addresses_become_links(client, session, list_id):
+    add(client, list_id, name="Good", url="HTTPS://example.com")
+    add(client, list_id, name="Bad", url="javascript:alert(1)")
+    good, bad = (client.get(f"/lists/{list_id}/presents/{present.id}", headers=HTMX).text for present in presents(session))
+    assert 'href="HTTPS://example.com"' in good
+    assert "View online" not in bad
+    assert 'href="javascript' not in bad
+
+
+@pytest.mark.parametrize("path", PRESENT_SCREENS)
+def test_cannot_open_a_present_that_isnt_on_your_list(client, session, list_id, path):
+    add(client, list_id, name="Lego")
+    present_id = presents(session)[0].id
+    other_id = make_list(client, session, "Christmas")
+    wrong_list = client.get(path.format(other_id, present_id))
+    missing = client.get(path.format(list_id, 9999))
+    signup(client, "sarah")
+    someone_elses = client.get(path.format(list_id, present_id))
+    for response in (wrong_list, missing, someone_elses):
+        assert response.status_code == 404
+        assert "That present isn't here" in response.text
+        assert response.text == missing.text
+    stale = client.get(path.format(list_id, present_id), headers=HTMX)
+    assert stale.status_code == 404
+    assert stale.headers["HX-Refresh"] == "true"
+
+
+@pytest.mark.parametrize("path", PRESENT_SCREENS)
+def test_logged_out_visitor_cannot_open_presents(client, session, list_id, path):
+    add(client, list_id, name="Lego")
+    client.cookies.clear()
+    url = path.format(list_id, presents(session)[0].id)
+    assert client.get(url, follow_redirects=False).headers["location"] == "/login"
