@@ -13,12 +13,27 @@ FRIENDLY_MESSAGES = {
 }
 
 
-def form_errors(exc: ValidationError) -> dict[str, str]:
+PRESENT_MESSAGES = {
+    ("name", "too_short"): "Give the present a name.",
+    ("name", "too_long"): "That name is too long. Keep it to 200 characters.",
+    ("url", "too_long"): "That link is too long.",
+    ("price", "decimal_parsing"): "Enter the price as a number, such as 12.50.",
+    ("price", "finite_number"): "Enter the price as a number, such as 12.50.",
+    ("price", "greater_than_equal"): "The price can't be less than zero.",
+    ("price", "decimal_max_places"): "Prices can only have two decimal places.",
+    ("price", "decimal_max_digits"): "That price is too big.",
+    ("price", "decimal_whole_digits"): "That price is too big.",
+}
+
+
+def form_errors(
+    exc: ValidationError, messages: dict[tuple[str, str], str] = FRIENDLY_MESSAGES
+) -> dict[str, str]:
     """Turn Pydantic errors into one readable message per form field."""
     errors: dict[str, str] = {}
     for error in exc.errors():
         field = str(error["loc"][0])
-        errors.setdefault(field, FRIENDLY_MESSAGES.get((field, error["type"]), error["msg"]))
+        errors.setdefault(field, messages.get((field, error["type"]), error["msg"]))
     return errors
 
 

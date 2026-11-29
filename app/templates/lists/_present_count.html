@@ -1,0 +1,2 @@
+{# How many presents, on the list's card. With oob, htmx swaps it in wherever it is on the page. #}
+<p id="list-{{ present_list.id }}-count"{% if oob %} hx-swap-oob="true"{% endif %} class="mt-1 text-ink-soft">{{ present_count }} present{{ "" if present_count == 1 else "s" }}</p>

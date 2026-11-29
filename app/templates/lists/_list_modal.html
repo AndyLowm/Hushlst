@@ -1,6 +1,7 @@
 {# One list's presents, as its owner sees them. Never read present.purchase here. #}
 {% from "macros/icons.html" import cross %}
-<dialog id="list-{{ present_list.id }}" aria-labelledby="list-{{ present_list.id }}-title" closedby="any" class="modal">
+<dialog id="list-{{ present_list.id }}" aria-labelledby="list-{{ present_list.id }}-title" closedby="any" class="modal"
+        {#- Without JavaScript a form error reloads the page, so show the dialog it belongs to #}{% if form_list_id == present_list.id %} open{% endif %}>
   <div class="flex items-start justify-between gap-3">
     <h2 id="list-{{ present_list.id }}-title" class="min-w-0 text-2xl font-black tracking-tight wrap-break-word">{{ present_list.name }}</h2>
     <form method="dialog" class="-mt-1.5 -mr-2.5 shrink-0">
@@ -8,23 +9,5 @@
     </form>
   </div>
 
-  {% if present_list.presents %}
-    <ul class="mt-5 grid gap-3">
-      {% for present in present_list.presents | sort(attribute="id") %}
-        <li class="card">
-          <div class="flex items-baseline justify-between gap-4">
-            <h3 class="min-w-0 font-bold wrap-break-word">{{ present.name }}</h3>
-            {% if present.price is not none %}<span class="shrink-0 text-ink-soft">£{{ "%.2f" | format(present.price) }}</span>{% endif %}
-          </div>
-          {% if present.notes %}<p class="mt-1 whitespace-pre-line text-ink-soft wrap-break-word">{{ present.notes }}</p>{% endif %}
-          {# Only web addresses become links, so a javascript: one can't run #}
-          {% if present.url and present.url.lower().startswith(("http://", "https://")) %}
-            <a href="{{ present.url }}" target="_blank" rel="noopener noreferrer" class="link mt-2 inline-block">View online<span class="sr-only">: {{ present.name }} (opens in a new tab)</span></a>
-          {% endif %}
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <p class="mt-4 text-ink-soft">No presents on this list yet.</p>
-  {% endif %}
+  {% include "lists/_list_body.html" %}
 </dialog>

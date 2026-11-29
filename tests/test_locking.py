@@ -11,9 +11,11 @@ from uuid import uuid4
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select, text
 
-from app.models import User, UserSession
+from app.models import PresentList, User, UserSession
+from app.schema.present import PresentCreate
 from app.services.auth import authenticate, create_session, hash_password
 from app.services.password_reset import InvalidResetToken, create_reset_token, reset_password
+from app.services.presents import PresentExists, add_present_to_list
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
@@ -129,3 +131,27 @@ def test_reset_waits_for_a_login_then_ends_its_session(pg, user_id, pool):
     resetting.result(timeout=10)
     with Session(pg) as session:
         assert session.exec(select(UserSession)).all() == []
+
+
+def test_same_present_added_twice_at_once(pg, user_id, pool):
+    with Session(pg) as session:
+        present_list = PresentList(owner_id=user_id, name="Birthday")
+        session.add(present_list)
+        session.commit()
+        list_id = present_list.id
+
+    def add(session, name):
+        add_present_to_list(session, session.get(User, user_id), list_id, PresentCreate(name=name))
+
+    def add_in_own_session():
+        with Session(pg) as session:
+            add(session, "LEGO")
+            session.commit()
+
+    with Session(pg) as first:
+        add(first, "Lego")
+        second = pool.submit(add_in_own_session)
+        assert_waiting_for_lock(pg, second)
+        first.commit()
+    with pytest.raises(PresentExists):
+        second.result(timeout=10)

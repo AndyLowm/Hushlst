@@ -37,6 +37,30 @@ def get_lists_with_counts(session: Session, owner: User) -> list[ListWithCount]:
     return [ListWithCount(present_list, count) for present_list, count in session.exec(statement)]
 
 
+def get_list(session: Session, owner: User, list_id: int) -> PresentList:
+    present_list = session.exec(_owned_list(owner, list_id)).first()
+    if present_list is None:
+        raise ListNotFound
+    return present_list
+
+
+def lock_list(session: Session, owner: User, list_id: int) -> PresentList:
+    """Lock the list's row until the route commits or rolls back (Postgres only; SQLite ignores it)."""
+    statement = (
+        _owned_list(owner, list_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)  # read what's in the database now, not what we loaded earlier
+    )
+    present_list = session.exec(statement).first()
+    if present_list is None:
+        raise ListNotFound
+    return present_list
+
+
+def _owned_list(owner: User, list_id: int):
+    return select(PresentList).where(PresentList.id == list_id, PresentList.owner_id == owner.id)
+
+
 def create_list(session: Session, owner: User, data: PresentListCreate) -> PresentList:
     taken = session.exec(
         select(PresentList.id).where(
