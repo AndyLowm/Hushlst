@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}hushlst{% endblock %}</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/output.css">
+  <link rel="stylesheet" href="/static/css/output.css?v={{ css_version() }}">
   {% block head %}{% endblock %}
 </head>
 <body class="flex min-h-dvh flex-col px-4 py-4 sm:px-6">

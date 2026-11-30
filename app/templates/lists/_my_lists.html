@@ -1,7 +1,8 @@
 {# The lists section. Included in the full page, and returned alone to htmx. #}
 {% from "macros/forms.html" import field %}
 {% from "macros/icons.html" import cross %}
-<section id="my-lists" aria-labelledby="my-lists-title" class="glass rounded-3xl p-6 sm:p-10">
+{# z-10: without JavaScript an open modal hangs below this section, over the families card #}
+<section id="my-lists" aria-labelledby="my-lists-title" class="glass relative z-10 rounded-3xl p-6 sm:p-10 md:p-6 lg:p-10">
   <h2 id="my-lists-title" class="text-2xl font-black tracking-tight">My lists</h2>
 
   <form method="post" action="/lists" novalidate
@@ -16,7 +17,7 @@
   {% if deleted %}<p role="status" tabindex="-1" autofocus class="mt-3 text-ink-soft wrap-break-word">Deleted “{{ deleted }}”.</p>{% endif %}
 
   {% if lists %}
-    <ul class="mt-8 grid gap-4 sm:grid-cols-2">
+    <ul class="mt-8 grid gap-4 sm:grid-cols-2 md:grid-cols-1">
       {% for present_list, present_count in lists %}
         <li class="card">
           <div class="flex items-start justify-between gap-3">

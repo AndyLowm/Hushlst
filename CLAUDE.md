@@ -37,7 +37,8 @@ No linter, formatter or type checker is configured yet.
 
 - Logged-out pages extend `base.html`. Logged-in pages extend `app_base.html`, which adds htmx and the "Hi … / Log out" header, and need `user` in their context.
 - htmx 2.0.11 is self-hosted at `app/static/js/htmx.min.js` (committed, no Node). Its config in `app_base.html` swaps in 400 responses, so form errors use status 400.
-- Templates starting with `_` are fragments: the full page includes them, and routes return them alone to htmx. Routes do this with `render()` (`app/routers/helpers.py`), passing the fragment, one context dictionary, the full `page` and a status code. Helpers may build context (such as `list_context()`), but only `render()` builds the response. Forms also work without JavaScript.
+- Templates starting with `_` are fragments: the full page includes them, and routes return them alone to htmx. Routes do this with `render()` (`app/routers/helpers.py`), passing the fragment, one context dictionary, the full `page` and a status code. Helpers may build context (such as `home_context()`, which every full home page needs, and `list_context()`), but only `render()` builds the response. Forms also work without JavaScript.
+- Families (`app/routers/families.py`, `app/services/families.py`) show in the home page's families section. Only members can open one.
 - Form fields use the macros in `app/templates/macros/forms.html`.
 
 ## Auth

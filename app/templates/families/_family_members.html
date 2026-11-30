@@ -1,0 +1,16 @@
+{# One family's members. Swaps places with _family_list.html. #}
+<div id="my-families-body">
+  <a href="/families" class="btn-quiet mt-5"
+     hx-get="/families" hx-target="#my-families-body" hx-swap="outerHTML">Back to families</a>
+
+  {# Focused because the card that had focus is gone #}
+  <h3 tabindex="-1" autofocus class="mt-6 text-lg font-bold wrap-break-word">{{ open_family.name }}</h3>
+  <ul class="mt-4 grid gap-3">
+    {% for member in members %}
+      <li class="card flex items-start justify-between gap-3">
+        <span class="min-w-0 wrap-break-word"><span class="font-bold">{{ member.display_name }}</span>{% if member.id == user.id %} <span class="text-ink-soft">(you)</span>{% endif %}</span>
+        {% if member.id == open_family.owner_id %}<span class="tag">Owner</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+</div>

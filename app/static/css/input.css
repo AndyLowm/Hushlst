@@ -151,9 +151,20 @@
       backdrop-filter: none;
     }
 
+    /* Opened without JavaScript it's inside .glass, where the blur doesn't work, so nothing should show through. */
+    &:not(:modal) {
+      background: #160d0a;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
     &::backdrop {
       background: rgb(0 0 0 / 0.55);
     }
+  }
+
+  .tag {
+    @apply shrink-0 rounded-full border border-white/30 px-2.5 py-0.5 text-sm text-ink-soft;
   }
 
   .field-input {

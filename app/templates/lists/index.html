@@ -1,10 +1,11 @@
 {% extends "app_base.html" %}
 {% block title %}My lists · hushlst{% endblock %}
 {% block content %}
-  <div class="mx-auto w-full max-w-3xl grow">
+  <div class="mx-auto w-full max-w-3xl grow md:max-w-none">
     <h1 class="text-4xl font-black tracking-tight wrap-break-word sm:text-5xl">Welcome, {{ user.display_name }}</h1>
-    <div class="orbs mt-12">
+    <div class="orbs mt-12 grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-6 lg:gap-8">
       {% include "lists/_my_lists.html" %}
+      {% include "families/_my_families.html" %}
     </div>
   </div>
 {% endblock %}

@@ -3,7 +3,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.dependencies.config import BASE_DIR, settings
 from app.exception_handlers import register_exception_handlers
-from app.routers import auth, home, lists, presents
+from app.routers import auth, families, home, lists, presents
 
 app = FastAPI(title=settings.app_name, debug=settings.debug)
 
@@ -13,6 +13,7 @@ app.include_router(home.router)
 app.include_router(auth.router)
 app.include_router(lists.router)
 app.include_router(presents.router)
+app.include_router(families.router)
 
 register_exception_handlers(app)
 

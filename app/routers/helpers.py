@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app.dependencies.templates import templates
 from app.models import User
+from app.services.families import get_families_with_counts
 from app.services.present_lists import get_list, get_lists_with_counts
 
 FRIENDLY_MESSAGES = {
@@ -57,11 +58,16 @@ def render(request: Request, fragment: str, context: dict, *, page: str, status_
     return templates.TemplateResponse(request, template, {"screen": fragment, **context}, status_code=status_code)
 
 
-def list_context(session: Session, user: User, list_id: int) -> dict:
-    """What every screen in a list's modal needs, including the page behind it."""
+def home_context(session: Session, user: User) -> dict:
+    """What the whole home page needs."""
     return {
         "user": user,
-        "present_list": get_list(session, user, list_id),
-        "open_list_id": list_id,
         "lists": get_lists_with_counts(session, user),
+        "families": get_families_with_counts(session, user),
     }
+
+
+def list_context(session: Session, user: User, list_id: int) -> dict:
+    """What every screen in a list's modal needs, including the page behind it."""
+    present_list = get_list(session, user, list_id)
+    return home_context(session, user) | {"present_list": present_list, "open_list_id": list_id}

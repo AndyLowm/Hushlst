@@ -6,9 +6,9 @@ from pydantic import ValidationError
 
 from app.dependencies.auth import CurrentUserDep
 from app.dependencies.database import SessionDep
-from app.routers.helpers import form_errors, is_htmx, list_context, redirect, render
+from app.routers.helpers import form_errors, home_context, is_htmx, list_context, redirect, render
 from app.schema.present import PresentListCreate
-from app.services.present_lists import ListNameTaken, create_list, delete_list, get_lists_with_counts
+from app.services.present_lists import ListNameTaken, create_list, delete_list
 
 router = APIRouter()
 
@@ -25,23 +25,12 @@ def add_list(request: Request, session: SessionDep, user: CurrentUserDep, name: 
         error = "You already have a list with that name."
 
     if error:
-        context = {
-            "user": user,
-            "lists": get_lists_with_counts(session, user),
-            "name": name,
-            "error": error,
-            "focus_name": True,
-        }
+        context = home_context(session, user) | {"name": name, "error": error, "focus_name": True}
         return render(request, "lists/_my_lists.html", context, page="lists/index.html", status_code=400)
     session.commit()
 
     if is_htmx(request):
-        context = {
-            "user": user,
-            "lists": get_lists_with_counts(session, user),
-            "added": present_list.name,
-            "focus_name": True,
-        }
+        context = home_context(session, user) | {"added": present_list.name, "focus_name": True}
         return render(request, "lists/_my_lists.html", context, page="lists/index.html")
     return redirect("/")
 
@@ -58,6 +47,6 @@ def remove_list(request: Request, session: SessionDep, user: CurrentUserDep, lis
     session.commit()
 
     if is_htmx(request):
-        context = {"user": user, "lists": get_lists_with_counts(session, user), "deleted": name}
+        context = home_context(session, user) | {"deleted": name}
         return render(request, "lists/_my_lists.html", context, page="lists/index.html")
     return redirect("/")
