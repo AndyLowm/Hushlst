@@ -50,22 +50,18 @@ def is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def show_list_screen(
-    request: Request, session: Session, user: User, list_id: int, screen: str, status_code: int = 200, **context
-):
-    """Show one of the screens in a list's modal.
+def render(request: Request, fragment: str, context: dict, *, page: str, status_code: int = 200):
+    """htmx gets just the fragment; without JavaScript it's the whole page."""
+    template = fragment if is_htmx(request) else page
+    # The page reads screen to know which fragment to show in an open modal
+    return templates.TemplateResponse(request, template, {"screen": fragment, **context}, status_code=status_code)
 
-    htmx gets just the screen; without JavaScript it's the whole page with that modal open.
-    """
-    context |= {
+
+def list_context(session: Session, user: User, list_id: int) -> dict:
+    """What every screen in a list's modal needs, including the page behind it."""
+    return {
         "user": user,
         "present_list": get_list(session, user, list_id),
         "open_list_id": list_id,
-        "screen": screen,
+        "lists": get_lists_with_counts(session, user),
     }
-    if is_htmx(request):
-        template = screen
-    else:
-        template = "lists/index.html"
-        context["lists"] = get_lists_with_counts(session, user)
-    return templates.TemplateResponse(request, template, context, status_code=status_code)

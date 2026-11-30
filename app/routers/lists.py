@@ -6,8 +6,7 @@ from pydantic import ValidationError
 
 from app.dependencies.auth import CurrentUserDep
 from app.dependencies.database import SessionDep
-from app.dependencies.templates import templates
-from app.routers.helpers import form_errors, is_htmx, redirect, show_list_screen
+from app.routers.helpers import form_errors, is_htmx, list_context, redirect, render
 from app.schema.present import PresentListCreate
 from app.services.present_lists import ListNameTaken, create_list, delete_list, get_lists_with_counts
 
@@ -16,29 +15,41 @@ router = APIRouter()
 
 @router.post("/lists", response_class=HTMLResponse)
 def add_list(request: Request, session: SessionDep, user: CurrentUserDep, name: Annotated[str, Form()] = ""):
-    def show_lists(status_code: int = 200, **context):
-        """htmx gets just the lists section; without JavaScript it's the whole page."""
-        template = "lists/_my_lists.html" if is_htmx(request) else "lists/index.html"
-        context |= {"user": user, "lists": get_lists_with_counts(session, user), "focus_name": True}
-        return templates.TemplateResponse(request, template, context, status_code=status_code)
-
+    error = None
     try:
         present_list = create_list(session, user, PresentListCreate(name=name))
     except ValidationError as exc:
-        return show_lists(400, name=name, error=form_errors(exc)["name"])
+        error = form_errors(exc)["name"]
     except ListNameTaken:
         session.rollback()
-        return show_lists(400, name=name, error="You already have a list with that name.")
+        error = "You already have a list with that name."
+
+    if error:
+        context = {
+            "user": user,
+            "lists": get_lists_with_counts(session, user),
+            "name": name,
+            "error": error,
+            "focus_name": True,
+        }
+        return render(request, "lists/_my_lists.html", context, page="lists/index.html", status_code=400)
     session.commit()
 
     if is_htmx(request):
-        return show_lists(added=present_list.name)
+        context = {
+            "user": user,
+            "lists": get_lists_with_counts(session, user),
+            "added": present_list.name,
+            "focus_name": True,
+        }
+        return render(request, "lists/_my_lists.html", context, page="lists/index.html")
     return redirect("/")
 
 
 @router.get("/lists/{list_id}", response_class=HTMLResponse)
 def show_list(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int):
-    return show_list_screen(request, session, user, list_id, "lists/_list_body.html")
+    context = list_context(session, user, list_id)
+    return render(request, "lists/_list_body.html", context, page="lists/index.html")
 
 
 @router.post("/lists/{list_id}/delete", response_class=HTMLResponse)
@@ -47,9 +58,6 @@ def remove_list(request: Request, session: SessionDep, user: CurrentUserDep, lis
     session.commit()
 
     if is_htmx(request):
-        return templates.TemplateResponse(
-            request,
-            "lists/_my_lists.html",
-            {"user": user, "lists": get_lists_with_counts(session, user), "deleted": name},
-        )
+        context = {"user": user, "lists": get_lists_with_counts(session, user), "deleted": name}
+        return render(request, "lists/_my_lists.html", context, page="lists/index.html")
     return redirect("/")

@@ -3,23 +3,32 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
-from sqlmodel import Session
 
 from app.dependencies.auth import CurrentUserDep
 from app.dependencies.database import SessionDep
-from app.dependencies.templates import templates
-from app.models import User
-from app.routers.helpers import PRESENT_MESSAGES, form_errors, is_htmx, redirect, show_list_screen
+from app.models import Present
+from app.routers.helpers import PRESENT_MESSAGES, form_errors, is_htmx, list_context, redirect, render
 from app.schema.present import PresentCreate
 from app.services.present_lists import get_list
-from app.services.presents import PresentExists, add_present_to_list, get_present
+from app.services.presents import PresentExists, add_present_to_list, get_present, update_present
 
 router = APIRouter()
 
 
+def present_values(present: Present) -> dict[str, str | None]:
+    """A saved present as form values."""
+    return {
+        "name": present.name,
+        "notes": present.notes,
+        "url": present.url,
+        "price": "" if present.price is None else f"{present.price:.2f}",
+    }
+
+
 @router.get("/add_present/{list_id}", response_class=HTMLResponse)
 def show_add_present(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int):
-    return show_list_screen(request, session, user, list_id, "lists/_present_add.html", values={}, errors={})
+    context = list_context(session, user, list_id) | {"values": {}, "errors": {}}
+    return render(request, "lists/_present_add.html", context, page="lists/index.html")
 
 
 @router.post("/add_present/{list_id}", response_class=HTMLResponse)
@@ -33,12 +42,8 @@ def add_present(
     url: Annotated[str, Form()] = "",
     price: Annotated[str, Form()] = "",
 ):
-    def show_form_again(errors: dict[str, str]):
-        values = {"name": name, "notes": notes, "url": url, "price": price}
-        return show_list_screen(
-            request, session, user, list_id, "lists/_present_add.html", 400, values=values, errors=errors
-        )
-
+    values = {"name": name, "notes": notes, "url": url, "price": price}
+    errors = {}
     try:
         data = PresentCreate(
             name=name,
@@ -46,52 +51,92 @@ def add_present(
             url=url.strip() or None,
             price=price.strip() or None,
         )
-    except ValidationError as exc:
-        return show_form_again(form_errors(exc, PRESENT_MESSAGES))
-
-    try:
         present = add_present_to_list(session, user, list_id, data)
+    except ValidationError as exc:
+        errors = form_errors(exc, PRESENT_MESSAGES)
     except PresentExists:
-        return show_form_again({"name": "That's already on this list."})
+        errors = {"name": "That's already on this list."}
+
+    if errors:
+        context = list_context(session, user, list_id) | {"values": values, "errors": errors}
+        return render(request, "lists/_present_add.html", context, page="lists/index.html", status_code=400)
     session.commit()
 
     if is_htmx(request):
-        return templates.TemplateResponse(
-            request,
-            "lists/_present_added.html",
-            {"user": user, "present_list": get_list(session, user, list_id), "added_present": present.name},
-        )
+        # No open_list_id: it would put focus on the add link instead of the "Added" message
+        context = {"user": user, "present_list": get_list(session, user, list_id), "added_present": present.name}
+        return render(request, "lists/_present_added.html", context, page="lists/index.html")
     return redirect("/")
-
-
-def show_present_screen(
-    request: Request, session: Session, user: User, list_id: int, present_id: int, editing: bool
-):
-    present = get_present(session, user, list_id, present_id)  # raises PresentNotFound, handled in app.exception_handlers
-    values = {
-        "name": present.name,
-        "notes": present.notes,
-        "url": present.url,
-        "price": "" if present.price is None else f"{present.price:.2f}",
-    }
-    return show_list_screen(
-        request,
-        session,
-        user,
-        list_id,
-        "lists/_present.html",
-        present=present,
-        editing=editing,
-        values=values,
-        errors={},
-    )
 
 
 @router.get("/lists/{list_id}/presents/{present_id}", response_class=HTMLResponse)
 def show_present(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int, present_id: int):
-    return show_present_screen(request, session, user, list_id, present_id, editing=False)
+    present = get_present(session, user, list_id, present_id)  # raises PresentNotFound, handled in app.exception_handlers
+    context = list_context(session, user, list_id) | {
+        "present": present,
+        "editing": False,
+        "values": present_values(present),
+        "errors": {},
+    }
+    return render(request, "lists/_present.html", context, page="lists/index.html")
 
 
 @router.get("/lists/{list_id}/presents/{present_id}/edit", response_class=HTMLResponse)
 def show_edit_present(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int, present_id: int):
-    return show_present_screen(request, session, user, list_id, present_id, editing=True)
+    present = get_present(session, user, list_id, present_id)
+    context = list_context(session, user, list_id) | {
+        "present": present,
+        "editing": True,
+        "values": present_values(present),
+        "errors": {},
+    }
+    return render(request, "lists/_present.html", context, page="lists/index.html")
+
+
+@router.post("/lists/{list_id}/presents/{present_id}/edit", response_class=HTMLResponse)
+def edit_present(
+    request: Request,
+    list_id: int,
+    present_id: int,
+    session: SessionDep,
+    user: CurrentUserDep,
+    name: Annotated[str, Form()] = "",
+    url: Annotated[str, Form()] = "",
+    notes: Annotated[str, Form()] = "",
+    price: Annotated[str, Form()] = "",
+):
+    values = {"name": name, "notes": notes, "url": url, "price": price}
+    errors = {}
+    try:
+        data = PresentCreate(
+            name=name,
+            notes=notes.strip() or None,
+            url=url.strip() or None,
+            price=price.strip() or None,
+        )
+        present = update_present(session, user, list_id, present_id, data)
+    except ValidationError as exc:
+        errors = form_errors(exc, PRESENT_MESSAGES)
+    except PresentExists:
+        errors = {"name": "That's already on this list."}
+
+    if errors:
+        present = get_present(session, user, list_id, present_id)
+        context = list_context(session, user, list_id) | {
+            "present": present,
+            "editing": True,
+            "values": values,
+            "errors": errors,
+        }
+        return render(request, "lists/_present.html", context, page="lists/index.html", status_code=400)
+    session.commit()
+
+    if is_htmx(request):
+        context = list_context(session, user, list_id) | {
+            "present": present,
+            "editing": False,
+            "values": present_values(present),
+            "errors": {},
+        }
+        return render(request, "lists/_present.html", context, page="lists/index.html")
+    return redirect(f"/lists/{list_id}/presents/{present_id}")

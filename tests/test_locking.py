@@ -15,7 +15,7 @@ from app.models import PresentList, User, UserSession
 from app.schema.present import PresentCreate
 from app.services.auth import authenticate, create_session, hash_password
 from app.services.password_reset import InvalidResetToken, create_reset_token, reset_password
-from app.services.presents import PresentExists, add_present_to_list
+from app.services.presents import PresentExists, add_present_to_list, update_present
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
@@ -151,6 +151,29 @@ def test_same_present_added_twice_at_once(pg, user_id, pool):
     with Session(pg) as first:
         add(first, "Lego")
         second = pool.submit(add_in_own_session)
+        assert_waiting_for_lock(pg, second)
+        first.commit()
+    with pytest.raises(PresentExists):
+        second.result(timeout=10)
+
+
+def test_rename_waits_for_an_add_then_sees_its_name(pg, user_id, pool):
+    with Session(pg) as session:
+        present_list = PresentList(owner_id=user_id, name="Birthday")
+        session.add(present_list)
+        session.flush()
+        list_id = present_list.id
+        present_id = add_present_to_list(session, session.get(User, user_id), list_id, PresentCreate(name="Socks")).id
+        session.commit()
+
+    def rename_in_own_session():
+        with Session(pg) as session:
+            update_present(session, session.get(User, user_id), list_id, present_id, PresentCreate(name="LEGO"))
+            session.commit()
+
+    with Session(pg) as first:
+        add_present_to_list(first, first.get(User, user_id), list_id, PresentCreate(name="Lego"))
+        second = pool.submit(rename_in_own_session)
         assert_waiting_for_lock(pg, second)
         first.commit()
     with pytest.raises(PresentExists):

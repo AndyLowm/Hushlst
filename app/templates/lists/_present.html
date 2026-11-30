@@ -8,7 +8,10 @@
 
   {# Focus starts up here so long notes don't open scrolled to the bottom #}
   <h3{% if not editing %} tabindex="-1" autofocus{% endif %} class="mt-6 text-lg font-bold wrap-break-word">{% if editing %}Edit {% endif %}{{ present.name }}</h3>
-  {# Saving isn't wired up yet #}
+  {% if editing %}
+  <form method="post" action="{{ present_url }}/edit" novalidate
+        hx-post="{{ present_url }}/edit" hx-target="#{{ body }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+  {% endif %}
   <fieldset class="mt-4 grid min-w-0 gap-4"{% if not editing %} disabled{% endif %}>
     <legend class="sr-only">Present details</legend>
     {% with autofocus_name = editing %}{% include "lists/_present_fields.html" %}{% endwith %}
@@ -16,6 +19,7 @@
 
   <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
     {% if editing %}
+      <button type="submit" class="btn">Save changes</button>
       <a href="{{ present_url }}" class="btn-quiet"
          hx-get="{{ present_url }}" hx-target="#{{ body }}" hx-swap="outerHTML">Cancel</a>
     {% else %}
@@ -27,4 +31,5 @@
       {% endif %}
     {% endif %}
   </div>
+  {% if editing %}</form>{% endif %}
 </div>

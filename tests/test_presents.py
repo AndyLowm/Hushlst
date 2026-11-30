@@ -6,7 +6,7 @@ from sqlmodel import select
 
 from app.models import Present, PresentList, Purchase, User
 from app.schema.present import PresentCreate
-from app.services.presents import add_present_to_list
+from app.services.presents import add_present_to_list, update_present
 
 HTMX = {"HX-Request": "true"}
 SCREENS = ["/lists/{}", "/add_present/{}"]
@@ -201,6 +201,119 @@ def test_adding_leaves_the_commit_to_the_caller(session, list_id):
     assert presents(session) == []
 
 
+def edit(client, list_id, present_id, htmx=True, **data):
+    url = f"/lists/{list_id}/presents/{present_id}/edit"
+    return client.post(url, data=data, headers=HTMX if htmx else {}, follow_redirects=False)
+
+
+@pytest.fixture
+def present_id(client, session, list_id):
+    add(client, list_id, name="Lego", notes="The big one", url="https://example.com", price="12.50")
+    return presents(session)[0].id
+
+
+def test_saving_with_htmx_shows_the_updated_present(client, session, list_id, present_id):
+    response = edit(client, list_id, present_id, name=" Big  Lego ", notes=" a\nb ", url="https://e.com", price="20")
+    assert response.status_code == 200
+    assert response.text.count(f'<div id="list-{list_id}-body">') == 1
+    assert "<html" not in response.text
+    assert "Edit</a>" in response.text and "Save changes" not in response.text
+    assert 'value="Big Lego"' in response.text and 'value="20.00"' in response.text
+    assert response.text.count(" autofocus") == 1
+    (present,) = presents(session)
+    assert (present.id, present.present_list_id) == (present_id, list_id)
+    assert (present.name, present.notes, present.url) == ("Big Lego", "a\nb", "https://e.com")
+    assert present.price == Decimal("20")
+
+
+def test_saving_without_javascript_redirects_to_the_present(client, session, list_id, present_id):
+    response = edit(client, list_id, present_id, htmx=False, name="Socks")
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/lists/{list_id}/presents/{present_id}"
+    assert 'value="Socks"' in client.get(response.headers["location"]).text
+
+
+def test_saving_blank_optional_fields_clears_them(client, session, list_id, present_id):
+    assert edit(client, list_id, present_id, name="Lego", notes=" ", url=" ", price=" ").status_code == 200
+    (present,) = presents(session)
+    assert (present.notes, present.url, present.price) == (None, None, None)
+
+
+@pytest.mark.parametrize("htmx", [True, False])
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [({"name": " "}, "Give the present a name."), ({"name": "Typed", "price": "cheap"}, "Enter the price as a number")],
+)
+def test_bad_edit_keeps_typed_values_and_saves_nothing(client, session, list_id, present_id, data, message, htmx):
+    response = edit(client, list_id, present_id, htmx=htmx, notes="<b>typed</b>", **data)
+    assert response.status_code == 400
+    assert message in response.text
+    assert "Save changes" in response.text
+    assert "&lt;b&gt;typed&lt;/b&gt;</textarea>" in response.text
+    assert f'value="{data["name"]}"' in response.text
+    assert ("<html" in response.text) != htmx
+    assert response.text.count(" autofocus") == 1
+    (present,) = presents(session)
+    assert (present.name, present.notes, present.price) == ("Lego", "The big one", Decimal("12.50"))
+
+
+def test_cannot_rename_to_another_present_on_the_list(client, session, list_id, present_id):
+    add(client, list_id, name="Socks")
+    response = edit(client, list_id, present_id, name="SOCKS", notes="typed")
+    assert response.status_code == 400
+    assert "already on this list" in response.text
+    assert 'value="SOCKS"' in response.text
+    assert [(present.name, present.notes) for present in presents(session)] == [("Lego", "The big one"), ("Socks", None)]
+
+
+@pytest.mark.parametrize("name", ["Lego", "LEGO", "Socks"])
+def test_can_keep_its_name_change_case_or_match_another_list(client, session, list_id, present_id, name):
+    add(client, make_list(client, session, "Christmas"), name="Socks")
+    assert edit(client, list_id, present_id, name=name).status_code == 200
+    assert presents(session)[0].name == name
+
+
+@pytest.mark.parametrize("name", ["Stolen", ""])
+def test_cannot_edit_a_present_that_isnt_on_your_list(client, session, list_id, present_id, name):
+    other_id = make_list(client, session, "Christmas")
+    responses = [edit(client, *ids, htmx=False, name=name) for ids in [(other_id, present_id), (list_id, 9999)]]
+    signup(client, "sarah")
+    responses.append(edit(client, list_id, present_id, htmx=False, name=name))
+    for response in responses:
+        assert response.status_code == 404
+        assert "That present isn't here" in response.text
+        assert response.text == responses[0].text
+    assert edit(client, list_id, present_id, name=name).headers["HX-Refresh"] == "true"
+    assert presents(session)[0].name == "Lego"
+
+
+def test_logged_out_visitor_cannot_edit_presents(client, session, list_id, present_id):
+    client.cookies.clear()
+    assert edit(client, list_id, present_id, name="Stolen").headers["HX-Redirect"] == "/login"
+    assert presents(session)[0].name == "Lego"
+
+
+def test_updating_leaves_the_commit_to_the_caller(session, list_id, present_id):
+    user = session.exec(select(User)).one()
+    assert update_present(session, user, list_id, present_id, PresentCreate(name="Socks")).name == "Socks"
+    assert presents(session)[0].name == "Lego"
+
+
+def test_editing_never_reads_purchases_and_keeps_them(client, session, engine, list_id, present_id):
+    add(client, list_id, name="Socks")
+    session.add(Purchase(present_id=present_id, bought_by_id=session.exec(select(User.id)).one()))
+    session.commit()
+
+    statements = []
+    event.listen(engine, "before_cursor_execute", lambda conn, cursor, sql, *args: statements.append(sql))
+    assert edit(client, list_id, present_id, name="Big Lego").status_code == 200
+    assert edit(client, list_id, present_id, name="Socks").status_code == 400
+    assert edit(client, list_id, present_id, name="", htmx=False).status_code == 400
+    assert statements
+    assert not [sql for sql in statements if "purchase" in sql.lower()]
+    assert session.exec(select(Purchase.present_id)).one() == present_id
+
+
 def test_adding_never_reads_purchases(client, session, engine, list_id):
     add(client, list_id, name="Lego")
     session.add(Purchase(present_id=presents(session)[0].id, bought_by_id=session.exec(select(User.id)).one()))
@@ -248,6 +361,10 @@ def test_present_screen_is_filled_in_and_only_editable_when_editing(client, sess
         assert text in response.text
     editing = path.endswith("/edit")
     assert (" disabled>" in response.text) != editing
+    assert ('<button type="submit" class="btn">Save changes</button>' in response.text) == editing
+    assert (f'hx-post="/lists/{list_id}/presents/{present_id}/edit"' in response.text) == editing
+    assert (f'action="/lists/{list_id}/presents/{present_id}/edit"' in response.text) == editing
+    assert response.text.count("<form") == response.text.count("</form>") == editing
     assert ("Cancel</a>" in response.text) == editing
     assert ("Edit</a>" in response.text) != editing
     assert response.text.count(" autofocus") == 1
