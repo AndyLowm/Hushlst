@@ -5,8 +5,9 @@
   <a href="/add_present/{{ present_list.id }}" class="btn mt-5"{% if open_list_id == present_list.id %} autofocus{% endif %}
      hx-get="/add_present/{{ present_list.id }}" hx-target="#{{ prefix }}-body" hx-swap="outerHTML">Add present</a>
 
-  {# Focused because the save button that had focus is gone #}
+  {# Focused because the button that had focus is gone #}
   {% if added_present %}<p role="status" tabindex="-1" autofocus class="mt-3 text-ink-soft wrap-break-word">Added “{{ added_present }}”.</p>{% endif %}
+  {% if deleted_present %}<p role="status" tabindex="-1" autofocus class="mt-3 text-ink-soft wrap-break-word">Deleted “{{ deleted_present }}”.</p>{% endif %}
 
   {% if present_list.presents %}
     <ul class="mt-5 grid gap-3">

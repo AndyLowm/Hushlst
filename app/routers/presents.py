@@ -10,7 +10,7 @@ from app.models import Present
 from app.routers.helpers import PRESENT_MESSAGES, form_errors, is_htmx, list_context, redirect, render
 from app.schema.present import PresentCreate
 from app.services.present_lists import get_list
-from app.services.presents import PresentExists, add_present_to_list, get_present, update_present
+from app.services.presents import PresentExists, add_present_to_list, delete_present, get_present, update_present
 
 router = APIRouter()
 
@@ -65,7 +65,7 @@ def add_present(
     if is_htmx(request):
         # No open_list_id: it would put focus on the add link instead of the "Added" message
         context = {"user": user, "present_list": get_list(session, user, list_id), "added_present": present.name}
-        return render(request, "lists/_present_added.html", context, page="lists/index.html")
+        return render(request, "lists/_list_changed.html", context, page="lists/index.html")
     return redirect("/")
 
 
@@ -140,3 +140,15 @@ def edit_present(
         }
         return render(request, "lists/_present.html", context, page="lists/index.html")
     return redirect(f"/lists/{list_id}/presents/{present_id}")
+
+
+@router.post("/lists/{list_id}/presents/{present_id}/delete", response_class=HTMLResponse)
+def remove_present(request: Request, session: SessionDep, user: CurrentUserDep, list_id: int, present_id: int):
+    name = delete_present(session, user, list_id, present_id)
+    session.commit()
+
+    if is_htmx(request):
+        # No open_list_id: it would put focus on the add link instead of the "Deleted" message
+        context = {"user": user, "present_list": get_list(session, user, list_id), "deleted_present": name}
+        return render(request, "lists/_list_changed.html", context, page="lists/index.html")
+    return redirect(f"/lists/{list_id}")

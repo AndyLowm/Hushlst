@@ -1,3 +1,3 @@
-{# Returned to htmx after adding a present: the inside of the modal, plus the card's count behind it. #}
+{# Returned to htmx after adding or deleting a present: the inside of the modal, plus the card's count behind it. #}
 {% include "lists/_list_body.html" %}
 {% with present_count = present_list.presents | length, oob = true %}{% include "lists/_present_count.html" %}{% endwith %}

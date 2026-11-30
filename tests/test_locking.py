@@ -15,7 +15,13 @@ from app.models import PresentList, User, UserSession
 from app.schema.present import PresentCreate
 from app.services.auth import authenticate, create_session, hash_password
 from app.services.password_reset import InvalidResetToken, create_reset_token, reset_password
-from app.services.presents import PresentExists, add_present_to_list, update_present
+from app.services.presents import (
+    PresentExists,
+    PresentNotFound,
+    add_present_to_list,
+    delete_present,
+    update_present,
+)
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
@@ -177,4 +183,32 @@ def test_rename_waits_for_an_add_then_sees_its_name(pg, user_id, pool):
         assert_waiting_for_lock(pg, second)
         first.commit()
     with pytest.raises(PresentExists):
+        second.result(timeout=10)
+
+
+@pytest.mark.parametrize("second_action", ["delete", "edit"])
+def test_delete_or_edit_waits_for_a_delete_then_finds_nothing(pg, user_id, pool, second_action):
+    with Session(pg) as session:
+        present_list = PresentList(owner_id=user_id, name="Birthday")
+        session.add(present_list)
+        session.flush()
+        list_id = present_list.id
+        present_id = add_present_to_list(session, session.get(User, user_id), list_id, PresentCreate(name="Lego")).id
+        session.commit()
+
+    def act_in_own_session():
+        with Session(pg) as session:
+            user = session.get(User, user_id)
+            if second_action == "delete":
+                delete_present(session, user, list_id, present_id)
+            else:
+                update_present(session, user, list_id, present_id, PresentCreate(name="Socks"))
+            session.commit()
+
+    with Session(pg) as first:
+        delete_present(first, first.get(User, user_id), list_id, present_id)
+        second = pool.submit(act_in_own_session)
+        assert_waiting_for_lock(pg, second)
+        first.commit()
+    with pytest.raises(PresentNotFound):
         second.result(timeout=10)

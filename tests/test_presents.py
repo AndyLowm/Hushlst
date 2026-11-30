@@ -6,7 +6,7 @@ from sqlmodel import select
 
 from app.models import Present, PresentList, Purchase, User
 from app.schema.present import PresentCreate
-from app.services.presents import add_present_to_list, update_present
+from app.services.presents import add_present_to_list, delete_present, update_present
 
 HTMX = {"HX-Request": "true"}
 SCREENS = ["/lists/{}", "/add_present/{}"]
@@ -314,6 +314,86 @@ def test_editing_never_reads_purchases_and_keeps_them(client, session, engine, l
     assert session.exec(select(Purchase.present_id)).one() == present_id
 
 
+def remove(client, list_id, present_id, htmx=True):
+    url = f"/lists/{list_id}/presents/{present_id}/delete"
+    return client.post(url, headers=HTMX if htmx else {}, follow_redirects=False)
+
+
+def test_deleting_with_htmx_returns_the_modal_body_and_count(client, session, list_id, present_id):
+    add(client, list_id, name="Socks")
+    response = remove(client, list_id, present_id)
+    assert response.status_code == 200
+    assert response.text.count(f'<div id="list-{list_id}-body">') == 1
+    assert "<html" not in response.text
+    assert "<dialog" not in response.text
+    assert "Deleted “Lego”" in response.text
+    assert "Lego</h3>" not in response.text and "Socks</h3>" in response.text
+    assert f'id="list-{list_id}-count" hx-swap-oob="true"' in response.text
+    assert "1 present<" in response.text
+    assert response.text.count(" autofocus") == 1
+    assert [present.name for present in presents(session)] == ["Socks"]
+
+
+def test_deleting_the_last_present_shows_the_empty_state(client, list_id, present_id):
+    text = remove(client, list_id, present_id).text
+    assert "No presents on this list yet." in text
+    assert "0 presents<" in text
+
+
+def test_deleting_without_javascript_redirects_to_the_list(client, session, list_id, present_id):
+    response = remove(client, list_id, present_id, htmx=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/lists/{list_id}"
+    assert "No presents on this list yet." in client.get(response.headers["location"]).text
+    assert presents(session) == []
+
+
+def test_deleting_a_present_that_is_gone(client, list_id, present_id):
+    remove(client, list_id, present_id)
+    response = remove(client, list_id, present_id, htmx=False)
+    assert response.status_code == 404
+    assert "That present isn't here" in response.text
+    assert remove(client, list_id, present_id).headers["HX-Refresh"] == "true"
+
+
+def test_cannot_delete_a_present_that_isnt_on_your_list(client, session, list_id, present_id):
+    other_id = make_list(client, session, "Christmas")
+    responses = [remove(client, *ids, htmx=False) for ids in [(other_id, present_id), (list_id, 9999)]]
+    signup(client, "sarah")
+    responses.append(remove(client, list_id, present_id, htmx=False))
+    for response in responses:
+        assert response.status_code == 404
+        assert "That present isn't here" in response.text
+        assert response.text == responses[0].text
+    assert remove(client, list_id, present_id).headers["HX-Refresh"] == "true"
+    assert [present.name for present in presents(session)] == ["Lego"]
+
+
+def test_logged_out_visitor_cannot_delete_presents(client, session, list_id, present_id):
+    client.cookies.clear()
+    assert remove(client, list_id, present_id).headers["HX-Redirect"] == "/login"
+    assert [present.name for present in presents(session)] == ["Lego"]
+
+
+def test_deleting_leaves_the_commit_to_the_caller(session, list_id, present_id):
+    user = session.exec(select(User)).one()
+    assert delete_present(session, user, list_id, present_id) == "Lego"
+    assert [present.name for present in presents(session)] == ["Lego"]
+
+
+def test_deleting_removes_the_purchase_without_reading_it(client, session, engine, list_id, present_id):
+    session.add(Purchase(present_id=present_id, bought_by_id=session.exec(select(User.id)).one()))
+    session.commit()
+
+    statements = []
+    event.listen(engine, "before_cursor_execute", lambda conn, cursor, sql, *args: statements.append(sql))
+    assert remove(client, list_id, present_id).status_code == 200
+    assert statements
+    assert not [sql for sql in statements if "purchase" in sql.lower()]
+    session.rollback()
+    assert session.exec(select(Purchase)).all() == []
+
+
 def test_adding_never_reads_purchases(client, session, engine, list_id):
     add(client, list_id, name="Lego")
     session.add(Purchase(present_id=presents(session)[0].id, bought_by_id=session.exec(select(User.id)).one()))
@@ -349,6 +429,24 @@ def test_list_shows_only_names_and_prices(client, session, list_id):
     assert "https://example.com" not in body
 
 
+def test_list_has_no_delete_buttons(client, list_id):
+    add(client, list_id, name="Lego")
+    assert "<form" not in client.get(f"/lists/{list_id}", headers=HTMX).text
+
+
+@pytest.mark.parametrize("path", PRESENT_SCREENS)
+def test_present_screen_has_a_delete_button_for_its_own_form(client, session, list_id, path):
+    add(client, list_id, name='"Big" <b>')
+    present_id = presents(session)[0].id
+    text = client.get(path.format(list_id, present_id), headers=HTMX).text
+    url = f"/lists/{list_id}/presents/{present_id}/delete"
+    assert text.count(f'<button type="submit" form="list-{list_id}-delete"') == 1
+    before, form = text.split(f'<form id="list-{list_id}-delete" method="post" action="{url}"')
+    assert before.count("<form") == before.count("</form>")  # not nested in the edit form
+    assert f'hx-post="{url}" hx-target="#list-{list_id}-body" hx-swap="outerHTML"' in form
+    assert 'hx-confirm="Delete “&#34;Big&#34; &lt;b&gt;”?' in form
+
+
 @pytest.mark.parametrize("path", PRESENT_SCREENS)
 def test_present_screen_is_filled_in_and_only_editable_when_editing(client, session, list_id, path):
     add(client, list_id, name="Lego", notes="</textarea><b>", url="https://example.com", price="12.5")
@@ -364,7 +462,7 @@ def test_present_screen_is_filled_in_and_only_editable_when_editing(client, sess
     assert ('<button type="submit" class="btn">Save changes</button>' in response.text) == editing
     assert (f'hx-post="/lists/{list_id}/presents/{present_id}/edit"' in response.text) == editing
     assert (f'action="/lists/{list_id}/presents/{present_id}/edit"' in response.text) == editing
-    assert response.text.count("<form") == response.text.count("</form>") == editing
+    assert response.text.count("<form") == response.text.count("</form>") == editing + 1  # edit and delete
     assert ("Cancel</a>" in response.text) == editing
     assert ("Edit</a>" in response.text) != editing
     assert response.text.count(" autofocus") == 1

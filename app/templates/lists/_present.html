@@ -22,9 +22,11 @@
       <button type="submit" class="btn">Save changes</button>
       <a href="{{ present_url }}" class="btn-quiet"
          hx-get="{{ present_url }}" hx-target="#{{ body }}" hx-swap="outerHTML">Cancel</a>
+      <button type="submit" form="{{ prefix }}-delete" id="{{ prefix }}-delete-button" class="btn-quiet">Delete</button>
     {% else %}
       <a href="{{ present_url }}/edit" class="btn"
          hx-get="{{ present_url }}/edit" hx-target="#{{ body }}" hx-swap="outerHTML">Edit</a>
+      <button type="submit" form="{{ prefix }}-delete" id="{{ prefix }}-delete-button" class="btn-quiet">Delete</button>
       {# Only web addresses become links, so a javascript: one can't run #}
       {% if present.url and present.url.lower().startswith(("http://", "https://")) %}
         <a href="{{ present.url }}" target="_blank" rel="noopener noreferrer" class="link">View online<span class="sr-only">: {{ present.name }} (opens in a new tab)</span></a>
@@ -32,4 +34,10 @@
     {% endif %}
   </div>
   {% if editing %}</form>{% endif %}
+
+  {# The Delete button's form. Out here because forms can't nest; the button points to it by id #}
+  <form id="{{ prefix }}-delete" method="post" action="{{ present_url }}/delete"
+        hx-post="{{ present_url }}/delete" hx-target="#{{ body }}" hx-swap="outerHTML"
+        hx-disabled-elt="#{{ prefix }}-delete-button"
+        hx-confirm="Delete “{{ present.name }}”? This can't be undone."></form>
 </div>
