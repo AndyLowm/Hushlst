@@ -1,0 +1,19 @@
+{# One of a family member's lists. Uses dialog and list_url from _member_lists.html. #}
+{% from "macros/icons.html" import cross %}
+{% set is_open = open_member_list and open_member_list.id == present_list.id %}
+<dialog id="{{ dialog }}" aria-labelledby="{{ dialog }}-title" closedby="any" class="modal"
+        {#- Without JavaScript the list is a full page, so show its dialog #}{% if is_open %} open{% endif %}>
+  <div class="flex items-start justify-between gap-3">
+    <h4 id="{{ dialog }}-title"{% if is_open %} tabindex="-1" autofocus{% endif %} class="min-w-0 text-2xl font-black tracking-tight wrap-break-word">{{ present_list.name }}</h4>
+    <form method="dialog" class="-mt-1.5 -mr-2.5 shrink-0">
+      <button type="submit" aria-label="Close" class="btn-icon">{{ cross() }}</button>
+    </form>
+  </div>
+
+  {% if is_open %}
+    {% include "families/_member_list_presents.html" %}
+  {% else %}
+    {# htmx replaces this as the dialog opens. Without JavaScript it's the way in. #}
+    <div id="{{ dialog }}-body"><a href="{{ list_url }}" class="link mt-5 inline-block">View presents</a></div>
+  {% endif %}
+</dialog>

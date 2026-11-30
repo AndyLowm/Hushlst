@@ -11,6 +11,10 @@ class FamilyNotFound(Exception):
     """No such family, or they aren't in it. Callers can't tell which."""
 
 
+class MemberNotFound(Exception):
+    """No such person in that family."""
+
+
 class FamilyWithCount(NamedTuple):
     family: Family
     member_count: int
@@ -49,3 +53,14 @@ def get_members(session: Session, family: Family) -> list[User]:
         .order_by((User.id == family.owner_id).desc(), func.lower(User.first_name), User.id)
     )
     return list(session.exec(statement))
+
+
+def get_member(session: Session, family: Family, member_id: int) -> User:
+    member = session.exec(
+        select(User)
+        .join(FamilyMember, FamilyMember.user_id == User.id)
+        .where(FamilyMember.family_id == family.id, User.id == member_id)
+    ).first()
+    if member is None:
+        raise MemberNotFound
+    return member

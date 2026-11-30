@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from sqlalchemy import event
 from sqlmodel import select
@@ -138,17 +140,206 @@ def test_families_show_on_every_version_of_the_page(client, session, family_id):
         assert "Lowmans" in families_section(response.text)
 
 
-def test_families_never_read_purchases(client, session, engine, family_id):
+def user_id(session, username):
+    return session.exec(select(User.id).where(User.username == username)).one()
+
+
+def make_lists(session, username, *lists):
+    """lists: (name, how many presents)."""
+    for name, count in lists:
+        present_list = PresentList(owner_id=user_id(session, username), name=name)
+        session.add(present_list)
+        session.flush()
+        session.add_all(Present(present_list_id=present_list.id, name=f"Present {n}") for n in range(count))
+    session.commit()
+
+
+def test_other_members_are_links_but_you_are_not(client, session, family_id):
+    zoe, andy, bob = client.get(f"/families/{family_id}", headers=HTMX).text.split("<li")[1:]
+    for row, username in [(zoe, "zoe"), (bob, "bob")]:
+        url = f"/families/{family_id}/members/{user_id(session, username)}"
+        assert f'<a href="{url}"' in row
+        assert f'hx-get="{url}" hx-target="#my-families-body" hx-swap="outerHTML"' in row
+    assert "<a" not in andy and "hx-get" not in andy
+
+
+def test_opening_a_member_with_htmx_returns_only_their_lists(client, session, family_id):
+    make_lists(session, "zoe", ("<b>Birthday", 1), ("Christmas", 2))
+    make_lists(session, "andy", ("Mine", 0))
+    make_lists(session, "bob", ("Bobs", 0))
+    response = client.get(f"/families/{family_id}/members/{user_id(session, 'zoe')}", headers=HTMX)
+    assert response.status_code == 200
+    assert response.text.count('<div id="my-families-body">') == 1
+    assert "<html" not in response.text and "<section" not in response.text
+    assert "Zoe's lists" in response.text
+    christmas, birthday = response.text.split("<li")[1:]  # newest first
+    assert "Christmas" in christmas and "2 presents<" in christmas
+    assert "&lt;b&gt;Birthday" in birthday and "1 present<" in birthday
+    assert "Mine" not in response.text and "Bobs" not in response.text
+    assert "@example.com" not in response.text
+    assert "hx-post" not in response.text and 'method="post"' not in response.text
+    assert f'hx-get="/families/{family_id}" hx-target="#my-families-body" hx-swap="outerHTML"' in response.text
+    assert response.text.count(" autofocus") == 1
+
+
+def test_member_without_lists_shows_the_empty_state(client, session, family_id):
+    response = client.get(f"/families/{family_id}/members/{user_id(session, 'bob')}", headers=HTMX)
+    assert "Bob hasn't made any lists yet." in response.text
+
+
+def test_opening_a_member_without_javascript_is_the_whole_page(client, session, family_id):
+    make_lists(session, "zoe", ("Christmas", 2))
+    make_lists(session, "andy", ("Mine", 0))
+    page = client.get(f"/families/{family_id}/members/{user_id(session, 'zoe')}").text
+    assert "<html" in page
+    assert page.count('<div id="my-families-body">') == 1
+    assert "Christmas" in families_section(page) and "Mine" not in families_section(page)
+    assert "Mine" in page and page.count("Christmas") == 2  # its card and its closed dialog
+    assert 'class="modal" open>' not in page
+    assert page.count(" autofocus") == 1
+
+
+def test_cannot_open_someone_outside_the_family(client, session, family_id):
+    signup(client, "stranger")
+    make_family(session, "Friends", "stranger", "andy")
+    login(client, "andy")
+    stranger = user_id(session, "stranger")
+    url = f"/families/{family_id}/members"
+    for headers in (HTMX, {}):
+        theirs = client.get(f"{url}/{stranger}", headers=headers)
+        missing = client.get(f"{url}/9999", headers=headers)
+        assert theirs.status_code == missing.status_code == 404
+        assert theirs.text == missing.text
+        assert theirs.headers.get("HX-Refresh") == ("true" if headers else None)
+    assert "That family member isn't here" in theirs.text and "left the family" in theirs.text
+    friends = session.exec(select(Family.id).where(Family.name == "Friends")).one()
+    assert client.get(f"/families/{friends}/members/{stranger}").status_code == 200
+
+
+def test_cannot_open_members_of_a_family_you_are_not_in(client, session, family_id):
+    bob = user_id(session, "bob")  # shares another family with Andy
+    strangers = make_family(session, "Strangers", "bob", "zoe")
+    theirs = client.get(f"/families/{strangers}/members/{bob}")
+    missing = client.get(f"/families/9999/members/{bob}")
+    assert theirs.status_code == missing.status_code == 404
+    assert theirs.text == missing.text
+    assert "That family isn't here" in theirs.text
+
+
+def test_logged_out_visitor_cannot_see_members(client, session, family_id):
+    url = f"/families/{family_id}/members/{user_id(session, 'zoe')}"
+    client.cookies.clear()
+    assert client.get(url, follow_redirects=False).headers["location"] == "/login"
+    assert client.get(url, headers=HTMX).headers["HX-Redirect"] == "/login"
+
+
+@pytest.fixture
+def zoes_list(client, session, family_id):
+    """Zoe's Christmas list, as (its id, its URL)."""
+    make_lists(session, "zoe", ("Birthday", 1), ("Christmas", 0))
+    list_id = session.exec(select(PresentList.id).where(PresentList.name == "Christmas")).one()
+    session.add_all(
+        [
+            Present(present_list_id=list_id, name="<b>Lego", notes="Big\none", url="https://example.com", price=Decimal("12.5")),
+            Present(present_list_id=list_id, name="Socks", url="javascript:alert(1)"),
+        ]
+    )
+    session.commit()
+    return list_id, f"/families/{family_id}/members/{user_id(session, 'zoe')}/lists/{list_id}"
+
+
+def test_list_cards_open_a_dialog_and_load_its_presents(client, zoes_list):
+    list_id, url = zoes_list
+    text = client.get(url.split("/lists/")[0], headers=HTMX).text
+    card = text.split("<li")[1]
+    dialog = f"member-list-{list_id}"
+    assert f'command="show-modal" commandfor="{dialog}"' in card
+    assert f'hx-get="{url}" hx-target="#{dialog}-body" hx-swap="outerHTML"' in card
+    for element_id in [dialog, f"{dialog}-title", f"{dialog}-body"]:
+        assert text.count(f' id="{element_id}"') == 1
+    assert f'<a href="{url}"' in card  # without JavaScript
+    assert text.count("<dialog") == 2
+    assert 'class="modal" open>' not in text
+    assert "Lego" not in text
+
+
+def test_opening_a_list_with_htmx_returns_only_its_presents(client, zoes_list):
+    list_id, url = zoes_list
+    response = client.get(url, headers=HTMX)
+    assert response.status_code == 200
+    text = response.text
+    assert text.count(f'<div id="member-list-{list_id}-body">') == 1
+    assert "<html" not in text and "<dialog" not in text and "<form" not in text
+    lego, socks = text.split("<li")[1:]
+    assert "&lt;b&gt;Lego" in lego and "£12.50" in lego and "Big\none" in lego
+    assert 'href="https://example.com"' in lego
+    assert "Socks" in socks and "£" not in socks
+    assert "View online" not in socks and "javascript:" not in socks
+    assert "Present 0" not in text
+
+
+def test_empty_list_shows_the_empty_state(client, session, family_id):
+    make_lists(session, "bob", ("Nothing", 0))
+    list_id = session.exec(select(PresentList.id)).one()
+    url = f"/families/{family_id}/members/{user_id(session, 'bob')}/lists/{list_id}"
+    assert "No presents on this list yet." in client.get(url, headers=HTMX).text
+
+
+def test_opening_a_list_without_javascript_opens_only_its_dialog(client, session, zoes_list):
+    list_id, url = zoes_list
+    make_lists(session, "andy", ("Mine", 1))
+    page = client.get(url).text
+    section = families_section(page)
+    assert "<html" in page and "Mine" in page and "Mine" not in section
+    assert page.count('class="modal" open>') == 1
+    assert section.split('class="modal" open>')[0].rsplit("<dialog", 1)[1].startswith(f' id="member-list-{list_id}"')
+    assert "&lt;b&gt;Lego" in section and "Zoe's lists" in section
+    assert page.count('<div id="my-families-body">') == 1
+    assert page.count(" autofocus") == 1
+
+
+def test_cannot_open_a_list_that_is_not_the_members(client, session, family_id, zoes_list):
+    list_id, url = zoes_list
+    bob = f"/families/{family_id}/members/{user_id(session, 'bob')}/lists"
+    for headers in (HTMX, {}):
+        wrong_member = client.get(f"{bob}/{list_id}", headers=headers)
+        missing = client.get(f"{bob}/9999", headers=headers)
+        assert wrong_member.status_code == missing.status_code == 404
+        assert wrong_member.text == missing.text
+        assert wrong_member.headers.get("HX-Refresh") == ("true" if headers else None)
+    assert "That list isn't here" in wrong_member.text
+
+
+def test_cannot_open_lists_of_people_outside_your_families(client, session, family_id, zoes_list):
+    list_id, url = zoes_list
+    zoe = user_id(session, "zoe")
+    strangers = make_family(session, "Strangers", "bob", "zoe")
+    assert client.get(f"/families/{strangers}/members/{zoe}/lists/{list_id}").status_code == 404
+    signup(client, "nosy")
+    make_family(session, "Nosy", "nosy")
+    nosy = session.exec(select(Family.id).where(Family.name == "Nosy")).one()
+    assert client.get(url).status_code == 404
+    assert client.get(f"/families/{nosy}/members/{zoe}/lists/{list_id}").status_code == 404
+
+
+def test_logged_out_visitor_cannot_see_members_lists(client, zoes_list):
+    client.cookies.clear()
+    assert client.get(zoes_list[1], follow_redirects=False).headers["location"] == "/login"
+    assert client.get(zoes_list[1], headers=HTMX).headers["HX-Redirect"] == "/login"
+
+
+def test_families_never_read_purchases(client, session, engine, family_id, zoes_list):
     client.post("/lists", data={"name": "Birthday"})
-    present = Present(present_list_id=session.exec(select(PresentList.id)).one(), name="Lego")
+    present = Present(present_list_id=zoes_list[0], name="Bought")
     session.add(present)
     session.flush()
     session.add(Purchase(present_id=present.id, bought_by_id=session.exec(select(User.id)).first()))
     session.commit()
 
+    member = f"/families/{family_id}/members/{user_id(session, 'zoe')}"
     statements = []
     event.listen(engine, "before_cursor_execute", lambda conn, cursor, sql, *args: statements.append(sql))
-    for path in ["/", "/families", f"/families/{family_id}"]:
+    for path in ["/", "/families", f"/families/{family_id}", member, zoes_list[1]]:
         client.get(path)
         client.get(path, headers=HTMX)
     assert statements

@@ -1,0 +1,6 @@
+{# Only web addresses become links, so a javascript: one can't run #}
+{% macro view_online(present) %}
+{% if present.url and present.url.lower().startswith(("http://", "https://")) %}
+<a href="{{ present.url }}" target="_blank" rel="noopener noreferrer" class="link">View online<span class="sr-only">: {{ present.name }} (opens in a new tab)</span></a>
+{% endif %}
+{% endmacro %}

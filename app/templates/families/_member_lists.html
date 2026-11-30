@@ -1,0 +1,29 @@
+{# One family member's lists. A screen in the families section. #}
+{% set family_url = "/families/" ~ open_family.id %}
+<div id="my-families-body">
+  <a href="{{ family_url }}" class="btn-quiet mt-5"
+     hx-get="{{ family_url }}" hx-target="#my-families-body" hx-swap="outerHTML">Back to family</a>
+
+  {# Focused because the card that had focus is gone, unless a list's dialog is open on top #}
+  <h3{% if not open_member_list %} tabindex="-1" autofocus{% endif %} class="mt-6 text-lg font-bold wrap-break-word">{{ member.display_name }}'s lists</h3>
+  {% if member_lists %}
+    <ul class="mt-4 grid gap-3">
+      {% for present_list, present_count in member_lists %}
+        {% set dialog = "member-list-" ~ present_list.id %}
+        {% set list_url = family_url ~ "/members/" ~ member.id ~ "/lists/" ~ present_list.id %}
+        <li>
+          {# command opens the dialog, and htmx loads its presents #}
+          <button type="button" class="card card-link block w-full cursor-pointer text-left" aria-haspopup="dialog"
+                  command="show-modal" commandfor="{{ dialog }}"
+                  hx-get="{{ list_url }}" hx-target="#{{ dialog }}-body" hx-swap="outerHTML">
+            <span class="block font-bold wrap-break-word">{{ present_list.name }}</span>
+            <span class="mt-1 block text-ink-soft">{{ present_count }} present{{ "" if present_count == 1 else "s" }}</span>
+          </button>
+          {% include "families/_member_list_modal.html" %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="mt-4 text-ink-soft">{{ member.display_name }} hasn't made any lists yet.</p>
+  {% endif %}
+</div>

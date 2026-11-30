@@ -1,0 +1,21 @@
+{# The presents inside a family member's list modal, read-only. Never read present.purchase here. #}
+{% from "macros/presents.html" import view_online %}
+<div id="member-list-{{ open_member_list.id }}-body">
+  {% if open_member_list.presents %}
+    <ul class="mt-5 grid gap-3">
+      {% for present in open_member_list.presents | sort(attribute="id") %}
+        <li class="card">
+          <div class="flex items-baseline justify-between gap-4">
+            <h5 class="min-w-0 font-bold wrap-break-word">{{ present.name }}</h5>
+            {% if present.price is not none %}<span class="shrink-0 text-ink-soft">£{{ "%.2f" | format(present.price) }}</span>{% endif %}
+          </div>
+          {% if present.notes %}<p class="mt-2 whitespace-pre-line text-ink-soft wrap-break-word">{{ present.notes }}</p>{% endif %}
+          {% set link = view_online(present) | trim %}
+          {% if link %}<p class="mt-2">{{ link }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="mt-5 text-ink-soft">No presents on this list yet.</p>
+  {% endif %}
+</div>

@@ -2,5 +2,11 @@
 <section id="my-families" aria-labelledby="my-families-title" class="glass rounded-3xl p-6 sm:p-10 md:p-6 lg:p-10">
   <h2 id="my-families-title" class="text-2xl font-black tracking-tight">My families</h2>
 
-  {% include "families/_family_members.html" if open_family else "families/_family_list.html" %}
+  {% if not open_family %}
+    {% include "families/_family_list.html" %}
+  {% elif not member %}
+    {% include "families/_family_members.html" %}
+  {% else %}
+    {% include "families/_member_lists.html" %}
+  {% endif %}
 </section>

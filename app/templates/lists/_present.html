@@ -1,4 +1,5 @@
 {# One present, read-only until Edit is clicked. A screen in the list's modal. Never read present.purchase here. #}
+{% from "macros/presents.html" import view_online %}
 {% set body = "list-" ~ present_list.id ~ "-body" %}
 {% set prefix = "list-" ~ present_list.id %}
 {% set present_url = "/lists/" ~ present_list.id ~ "/presents/" ~ present.id %}
@@ -27,10 +28,7 @@
       <a href="{{ present_url }}/edit" class="btn"
          hx-get="{{ present_url }}/edit" hx-target="#{{ body }}" hx-swap="outerHTML">Edit</a>
       <button type="submit" form="{{ prefix }}-delete" id="{{ prefix }}-delete-button" class="btn-quiet">Delete</button>
-      {# Only web addresses become links, so a javascript: one can't run #}
-      {% if present.url and present.url.lower().startswith(("http://", "https://")) %}
-        <a href="{{ present.url }}" target="_blank" rel="noopener noreferrer" class="link">View online<span class="sr-only">: {{ present.name }} (opens in a new tab)</span></a>
-      {% endif %}
+      {{ view_online(present) }}
     {% endif %}
   </div>
   {% if editing %}</form>{% endif %}
