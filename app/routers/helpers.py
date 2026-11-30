@@ -7,8 +7,9 @@ from sqlmodel import Session
 
 from app.dependencies.templates import templates
 from app.models import User
-from app.services.families import get_families_with_counts
+from app.services.families import get_families_with_counts, get_family, get_member
 from app.services.present_lists import get_list, get_lists_with_counts
+from app.services.purchases import get_buyers
 
 FRIENDLY_MESSAGES = {
     ("username", "string_pattern_mismatch"): "Usernames can only use letters, numbers, dots, dashes and underscores.",
@@ -71,3 +72,17 @@ def list_context(session: Session, user: User, list_id: int) -> dict:
     """What every screen in a list's modal needs, including the page behind it."""
     present_list = get_list(session, user, list_id)
     return home_context(session, user) | {"present_list": present_list, "open_list_id": list_id}
+
+
+def member_list_context(session: Session, user: User, family_id: int, member_id: int, list_id: int) -> dict:
+    """What a family member's list modal needs, including the page behind it. Never for the list's owner."""
+    family = get_family(session, user, family_id)
+    member = get_member(session, user, family, member_id)
+    present_list = get_list(session, member, list_id)  # raises ListNotFound if it isn't the member's
+    return home_context(session, user) | {
+        "open_family": family,
+        "member": member,
+        "member_lists": get_lists_with_counts(session, member),
+        "open_member_list": present_list,
+        "buyers": get_buyers(session, present_list),
+    }

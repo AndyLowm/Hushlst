@@ -12,7 +12,7 @@ class FamilyNotFound(Exception):
 
 
 class MemberNotFound(Exception):
-    """No such person in that family."""
+    """No such person in that family, or it's the viewer."""
 
 
 class FamilyWithCount(NamedTuple):
@@ -55,11 +55,12 @@ def get_members(session: Session, family: Family) -> list[User]:
     return list(session.exec(statement))
 
 
-def get_member(session: Session, family: Family, member_id: int) -> User:
+def get_member(session: Session, viewer: User, family: Family, member_id: int) -> User:
+    """Someone else in the family. Never the viewer: they mustn't see what's been bought for them."""
     member = session.exec(
         select(User)
         .join(FamilyMember, FamilyMember.user_id == User.id)
-        .where(FamilyMember.family_id == family.id, User.id == member_id)
+        .where(FamilyMember.family_id == family.id, User.id == member_id, User.id != viewer.id)
     ).first()
     if member is None:
         raise MemberNotFound

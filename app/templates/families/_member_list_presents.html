@@ -1,9 +1,15 @@
-{# The presents inside a family member's list modal, read-only. Never read present.purchase here. #}
+{# The presents inside a family member's list modal. The only screen that shows what's been bought, so the owner never gets it. #}
 {% from "macros/presents.html" import view_online %}
-<div id="member-list-{{ open_member_list.id }}-body">
+{% set body = "member-list-" ~ open_member_list.id ~ "-body" %}
+{% set list_url = "/families/" ~ open_family.id ~ "/members/" ~ member.id ~ "/lists/" ~ open_member_list.id %}
+<div id="{{ body }}">
   {% if open_member_list.presents %}
     <ul class="mt-5 grid gap-3">
       {% for present in open_member_list.presents | sort(attribute="id") %}
+        {% set present_url = list_url ~ "/presents/" ~ present.id %}
+        {% set buyer = buyers.get(present.id) %}
+        {# Focused because the button that had focus is gone #}
+        {% set changed = present.id == changed_present_id %}
         <li class="card">
           <div class="flex items-baseline justify-between gap-4">
             <h5 class="min-w-0 font-bold wrap-break-word">{{ present.name }}</h5>
@@ -12,6 +18,20 @@
           {% if present.notes %}<p class="mt-2 whitespace-pre-line text-ink-soft wrap-break-word">{{ present.notes }}</p>{% endif %}
           {% set link = view_online(present) | trim %}
           {% if link %}<p class="mt-2">{{ link }}</p>{% endif %}
+
+          {% if changed and already_bought %}<p role="alert" class="mt-3 font-bold text-glow">That's already been bought.</p>{% endif %}
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+            {% if buyer %}
+              <p class="min-w-0 font-bold wrap-break-word"{% if changed %} tabindex="-1" autofocus{% endif %}>Bought by {{ "you" if buyer.id == user.id else buyer.display_name }}</p>
+            {% endif %}
+            {% if not buyer or buyer.id == user.id %}
+              {% set action = present_url ~ ("/undo" if buyer else "/buy") %}
+              <form method="post" action="{{ action }}"
+                    hx-post="{{ action }}" hx-target="#{{ body }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+                <button type="submit" class="btn-quiet"{% if changed and not buyer %} autofocus{% endif %}>{{ "Undo" if buyer else "Mark as bought" }}<span class="sr-only">: {{ present.name }}</span></button>
+              </form>
+            {% endif %}
+          </div>
         </li>
       {% endfor %}
     </ul>

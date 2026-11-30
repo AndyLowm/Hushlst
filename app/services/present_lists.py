@@ -1,6 +1,7 @@
 """Present lists, as seen by their owner. Family members also see them, through app.routers.families.
 
 Nothing here may load purchases: owners must never learn what's been bought for them.
+Those are in app.services.purchases.
 """
 
 from typing import NamedTuple

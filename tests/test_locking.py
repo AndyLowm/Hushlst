@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select, text
 
-from app.models import PresentList, User, UserSession
+from app.models import Present, PresentList, User, UserSession
 from app.schema.present import PresentCreate
 from app.services.auth import authenticate, create_session, hash_password
 from app.services.password_reset import InvalidResetToken, create_reset_token, reset_password
@@ -20,8 +20,10 @@ from app.services.presents import (
     PresentNotFound,
     add_present_to_list,
     delete_present,
+    get_present,
     update_present,
 )
+from app.services.purchases import AlreadyBought, mark_bought
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
@@ -212,3 +214,67 @@ def test_delete_or_edit_waits_for_a_delete_then_finds_nothing(pg, user_id, pool,
         first.commit()
     with pytest.raises(PresentNotFound):
         second.result(timeout=10)
+
+
+@pytest.fixture
+def lego(pg, user_id):
+    """A present on Sarah's list, as (list id, present id)."""
+    with Session(pg) as session:
+        present_list = PresentList(owner_id=user_id, name="Birthday")
+        session.add(present_list)
+        session.flush()
+        present = add_present_to_list(session, session.get(User, user_id), present_list.id, PresentCreate(name="Lego"))
+        session.commit()
+        return present_list.id, present.id
+
+
+@pytest.fixture
+def buyer_ids(pg):
+    with Session(pg) as session:
+        buyers = [User(username=n, email=f"{n}@example.com", password_hash="x", first_name=n) for n in ("bob", "zoe")]
+        session.add_all(buyers)
+        session.commit()
+        return [buyer.id for buyer in buyers]
+
+
+def test_two_people_buying_at_once(pg, lego, buyer_ids, pool):
+    def buy(session, buyer_id):
+        mark_bought(session, session.get(User, buyer_id), session.get(Present, lego[1]))
+
+    def buy_in_own_session():
+        with Session(pg) as session:
+            buy(session, buyer_ids[1])
+
+    with Session(pg) as first:
+        buy(first, buyer_ids[0])
+        second = pool.submit(buy_in_own_session)
+        assert_waiting_for_lock(pg, second)
+        first.commit()
+    with pytest.raises(AlreadyBought):
+        second.result(timeout=10)
+
+
+def test_everyone_buying_during_a_delete_finds_it_gone(pg, user_id, lego, buyer_ids, pool):
+    list_id, present_id = lego
+
+    def buy_in_own_session(buyer_id):
+        """What the route does: if the insert fails, look the present up again."""
+        with Session(pg) as session:
+            buyer, owner = session.get(User, buyer_id), session.get(User, user_id)
+            present = get_present(session, owner, list_id, present_id)
+            try:
+                mark_bought(session, buyer, present)
+            except AlreadyBought:
+                session.rollback()
+                get_present(session, owner, list_id, present_id)
+            pytest.fail("bought a deleted present")
+
+    with Session(pg) as deleting:
+        delete_present(deleting, deleting.get(User, user_id), list_id, present_id)
+        buying = [pool.submit(buy_in_own_session, buyer_id) for buyer_id in buyer_ids]
+        for future in buying:
+            assert_waiting_for_lock(pg, future)
+        deleting.commit()
+    for future in buying:
+        with pytest.raises(PresentNotFound):
+            future.result(timeout=10)

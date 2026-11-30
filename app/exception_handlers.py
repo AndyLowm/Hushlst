@@ -13,6 +13,7 @@ from app.services.families import FamilyNotFound, MemberNotFound
 from app.services.password_reset import InvalidResetToken
 from app.services.present_lists import ListNotFound
 from app.services.presents import PresentNotFound
+from app.services.purchases import PurchaseNotFound
 
 
 def redirect_to_login(request: Request, exc: LoginRequired) -> Response:
@@ -31,10 +32,13 @@ NOT_FOUND_THINGS = {
     PresentNotFound: "present",
     FamilyNotFound: "family",
     MemberNotFound: "family member",
+    PurchaseNotFound: "purchase",
 }
 
 
-def show_not_found(request: Request, exc: ListNotFound | PresentNotFound | FamilyNotFound | MemberNotFound) -> Response:
+def show_not_found(
+    request: Request, exc: ListNotFound | PresentNotFound | FamilyNotFound | MemberNotFound | PurchaseNotFound
+) -> Response:
     if is_htmx(request):
         # Their page is out of date, for example the list was deleted in another tab
         return Response(status_code=404, headers={"HX-Refresh": "true"})
@@ -49,3 +53,4 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(PresentNotFound, show_not_found)
     app.add_exception_handler(FamilyNotFound, show_not_found)
     app.add_exception_handler(MemberNotFound, show_not_found)
+    app.add_exception_handler(PurchaseNotFound, show_not_found)

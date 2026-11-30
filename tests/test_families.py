@@ -216,6 +216,16 @@ def test_cannot_open_someone_outside_the_family(client, session, family_id):
     assert client.get(f"/families/{friends}/members/{stranger}").status_code == 200
 
 
+def test_cannot_open_yourself(client, session, family_id, zoes_list):
+    url = f"/families/{family_id}/members/{user_id(session, 'andy')}"
+    missing = client.get(f"/families/{family_id}/members/9999")
+    assert client.get(url).status_code == 404
+    assert client.get(url).text == missing.text
+    assert client.get(url, headers=HTMX).headers["HX-Refresh"] == "true"
+    login(client, "zoe")
+    assert client.get(zoes_list[1]).status_code == 404
+
+
 def test_cannot_open_members_of_a_family_you_are_not_in(client, session, family_id):
     bob = user_id(session, "bob")  # shares another family with Andy
     strangers = make_family(session, "Strangers", "bob", "zoe")
@@ -269,7 +279,7 @@ def test_opening_a_list_with_htmx_returns_only_its_presents(client, zoes_list):
     assert response.status_code == 200
     text = response.text
     assert text.count(f'<div id="member-list-{list_id}-body">') == 1
-    assert "<html" not in text and "<dialog" not in text and "<form" not in text
+    assert "<html" not in text and "<dialog" not in text
     lego, socks = text.split("<li")[1:]
     assert "&lt;b&gt;Lego" in lego and "£12.50" in lego and "Big\none" in lego
     assert 'href="https://example.com"' in lego
@@ -339,7 +349,7 @@ def test_families_never_read_purchases(client, session, engine, family_id, zoes_
     member = f"/families/{family_id}/members/{user_id(session, 'zoe')}"
     statements = []
     event.listen(engine, "before_cursor_execute", lambda conn, cursor, sql, *args: statements.append(sql))
-    for path in ["/", "/families", f"/families/{family_id}", member, zoes_list[1]]:
+    for path in ["/", "/families", f"/families/{family_id}", member]:
         client.get(path)
         client.get(path, headers=HTMX)
     assert statements
