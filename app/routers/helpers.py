@@ -1,5 +1,7 @@
 """Small helpers shared by the routers."""
 
+from collections.abc import Callable
+
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
@@ -52,15 +54,29 @@ def is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def render(request: Request, fragment: str, context: dict, *, page: str, status_code: int = 200):
-    """htmx gets just the fragment; without JavaScript it's the whole page."""
-    template = fragment if is_htmx(request) else page
+def render(
+    request: Request,
+    fragment: str,
+    context: dict,
+    *,
+    page: str,
+    page_context: Callable[[], dict],
+    status_code: int = 200,
+):
+    """htmx gets just the fragment; without JavaScript it's the whole page.
+
+    context is only what the fragment shows. page_context is called for the rest, only if the page needs it.
+    """
+    if is_htmx(request):
+        return templates.TemplateResponse(request, fragment, context, status_code=status_code)
     # The page reads screen to know which fragment to show in an open modal
-    return templates.TemplateResponse(request, template, {"screen": fragment, **context}, status_code=status_code)
+    return templates.TemplateResponse(
+        request, page, page_context() | {"screen": fragment} | context, status_code=status_code
+    )
 
 
 def home_context(session: Session, user: User) -> dict:
-    """What the whole home page needs."""
+    """What the whole home page needs. Not for fragments: it's the page_context for render()."""
     return {
         "user": user,
         "lists": get_lists_with_counts(session, user),
@@ -68,21 +84,25 @@ def home_context(session: Session, user: User) -> dict:
     }
 
 
+def member_page_context(session: Session, user: User, member: User) -> dict:
+    """The whole home page, with a family member's lists showing behind one of their modals."""
+    return home_context(session, user) | {"member_lists": get_lists_with_counts(session, member)}
+
+
 def list_context(session: Session, user: User, list_id: int) -> dict:
-    """What every screen in a list's modal needs, including the page behind it."""
-    present_list = get_list(session, user, list_id)
-    return home_context(session, user) | {"present_list": present_list, "open_list_id": list_id}
+    """What every screen in a list's modal needs."""
+    return {"user": user, "present_list": get_list(session, user, list_id), "open_list_id": list_id}
 
 
 def member_list_context(session: Session, user: User, family_id: int, member_id: int, list_id: int) -> dict:
-    """What a family member's list modal needs, including the page behind it. Never for the list's owner."""
+    """What a family member's list modal needs. Never for the list's owner."""
     family = get_family(session, user, family_id)
     member = get_member(session, user, family, member_id)
     present_list = get_list(session, member, list_id)  # raises ListNotFound if it isn't the member's
-    return home_context(session, user) | {
+    return {
+        "user": user,
         "open_family": family,
         "member": member,
-        "member_lists": get_lists_with_counts(session, member),
         "open_member_list": present_list,
         "buyers": get_buyers(session, present_list),
     }

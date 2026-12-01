@@ -84,6 +84,16 @@ def test_logged_out_visitor_cannot_open_screens(client, list_id, path):
     assert client.get(path.format(list_id), follow_redirects=False).headers["location"] == "/login"
 
 
+def test_expanding_a_list_opens_its_modal_and_loads_its_presents(client, list_id):
+    add(client, list_id, name="Lego")
+    page = client.get("/").text
+    assert f'command="show-modal" commandfor="list-{list_id}"' in page
+    assert f'hx-get="/lists/{list_id}" hx-target="#list-{list_id}-body" hx-swap="outerHTML"' in page
+    assert page.count(f'<div id="list-{list_id}-body">') == 1
+    assert f'<a href="/lists/{list_id}"' in page  # without JavaScript
+    assert "Lego" not in page
+
+
 def test_home_page_opens_no_modal_and_has_no_present_forms(client, list_id):
     page = client.get("/").text
     assert 'class="modal" open>' not in page
@@ -113,7 +123,8 @@ def test_add_present_without_javascript_redirects_home(client, list_id):
     assert response.status_code == 303
     assert response.headers["location"] == "/"
     page = client.get("/").text
-    assert "Lego</h3>" in page
+    assert "1 present<" in page
+    assert "Lego</h3>" in client.get(f"/lists/{list_id}").text
     assert "hx-swap-oob" not in page
 
 

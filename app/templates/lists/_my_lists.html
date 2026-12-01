@@ -32,8 +32,10 @@
               <button type="submit" aria-label="Delete {{ present_list.name }}" class="btn-icon">{{ cross() }}</button>
             </form>
           </div>
+          {# command opens the modal, and htmx loads its presents #}
           <button type="button" aria-label="Expand list: {{ present_list.name }}" class="btn-quiet mt-4"
-                  command="show-modal" commandfor="list-{{ present_list.id }}">Expand list</button>
+                  command="show-modal" commandfor="list-{{ present_list.id }}"
+                  hx-get="/lists/{{ present_list.id }}" hx-target="#list-{{ present_list.id }}-body" hx-swap="outerHTML">Expand list</button>
           {% include "lists/_list_modal.html" %}
         </li>
       {% endfor %}

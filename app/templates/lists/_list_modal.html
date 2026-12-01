@@ -9,5 +9,10 @@
     </form>
   </div>
 
-  {% include screen if open_list_id == present_list.id else "lists/_list_body.html" %}
+  {% if open_list_id == present_list.id %}
+    {% include screen %}
+  {% else %}
+    {# htmx replaces this as the modal opens. Without JavaScript it's the way in. #}
+    <div id="list-{{ present_list.id }}-body"><a href="/lists/{{ present_list.id }}" class="link mt-5 inline-block">View presents</a></div>
+  {% endif %}
 </dialog>

@@ -5,7 +5,7 @@ from sqlmodel import Session
 from app.dependencies.auth import CurrentUserDep
 from app.dependencies.database import SessionDep
 from app.models import Present, User
-from app.routers.helpers import is_htmx, member_list_context, redirect, render
+from app.routers.helpers import is_htmx, member_list_context, member_page_context, redirect, render
 from app.services.families import get_family, get_member
 from app.services.presents import get_present
 from app.services.purchases import AlreadyBought, mark_bought, undo_purchase
@@ -43,7 +43,12 @@ def buy_present(
             "already_bought": True,
         }
         return render(
-            request, "families/_member_list_presents.html", context, page="lists/index.html", status_code=400
+            request,
+            "families/_member_list_presents.html",
+            context,
+            page="lists/index.html",
+            page_context=lambda: member_page_context(session, user, context["member"]),
+            status_code=400,
         )
     session.commit()
 
@@ -51,7 +56,13 @@ def buy_present(
         context = member_list_context(session, user, family_id, member_id, list_id) | {
             "changed_present_id": present_id
         }
-        return render(request, "families/_member_list_presents.html", context, page="lists/index.html")
+        return render(
+            request,
+            "families/_member_list_presents.html",
+            context,
+            page="lists/index.html",
+            page_context=lambda: member_page_context(session, user, context["member"]),
+        )
     return redirect(f"/families/{family_id}/members/{member_id}/lists/{list_id}")
 
 
@@ -73,5 +84,11 @@ def undo_bought_present(
         context = member_list_context(session, user, family_id, member_id, list_id) | {
             "changed_present_id": present_id
         }
-        return render(request, "families/_member_list_presents.html", context, page="lists/index.html")
+        return render(
+            request,
+            "families/_member_list_presents.html",
+            context,
+            page="lists/index.html",
+            page_context=lambda: member_page_context(session, user, context["member"]),
+        )
     return redirect(f"/families/{family_id}/members/{member_id}/lists/{list_id}")
