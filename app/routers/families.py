@@ -26,6 +26,7 @@ from app.services.families import (
     get_member,
     get_members,
 )
+from app.services.invitations import create_invitation, invitation_link
 from app.services.present_lists import get_lists_with_counts
 
 router = APIRouter()
@@ -117,6 +118,22 @@ def remove_family(request: Request, session: SessionDep, user: CurrentUserDep, f
             page_context=lambda: home_context(session, user),
         )
     return redirect("/")
+
+
+@router.post("/families/{family_id}/invitations", response_class=HTMLResponse)
+def add_invitation(request: Request, session: SessionDep, user: CurrentUserDep, family_id: int):
+    # raises FamilyNotFound, handled in app.exception_handlers
+    family, raw_token = create_invitation(session, user, family_id)
+    session.commit()
+
+    # No redirect without JavaScript: the link can only be shown now, as just its hash is stored
+    return render(
+        request,
+        "families/_family_create.html",
+        {"new_family": family, "invitation_url": invitation_link(raw_token)},
+        page="lists/index.html",
+        page_context=lambda: home_context(session, user),
+    )
 
 
 @router.get("/families/{family_id}/members/{member_id}", response_class=HTMLResponse)

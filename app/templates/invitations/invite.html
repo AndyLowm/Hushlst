@@ -1,0 +1,19 @@
+{# Shown after following an invitation link. The invitation's token is in an HttpOnly cookie, so it isn't in the page. #}
+{% extends "app_base.html" %}
+{% block title %}Invitation · hushlst{% endblock %}
+{% block content %}
+  <div class="orbs mx-auto w-full max-w-md">
+    <section class="glass rounded-3xl p-6 sm:p-10">
+      <h1 class="text-4xl font-black tracking-tight text-balance wrap-break-word">Join {{ family.name }}?</h1>
+      <p class="mt-4 text-ink-soft wrap-break-word">This family was created by {{ owner.display_name }}. If you join, its members can see your lists and you can see theirs.</p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <form method="post" action="/invite/accept">
+          <button type="submit" class="btn">Accept</button>
+        </form>
+        <form method="post" action="/invite/decline">
+          <button type="submit" class="btn-quiet">Decline</button>
+        </form>
+      </div>
+    </section>
+  </div>
+{% endblock %}

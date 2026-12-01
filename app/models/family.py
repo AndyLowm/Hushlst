@@ -28,3 +28,15 @@ class FamilyMember(SQLModel, table=True):
     family_id: int = Field(foreign_key="family.id", ondelete="CASCADE", primary_key=True)
     user_id: int = Field(foreign_key="user.id", ondelete="CASCADE", primary_key=True, index=True)
     joined_at: datetime = Field(default_factory=lambda: datetime.now(UTC), sa_type=DateTime(timezone=True))
+
+
+class FamilyInvitation(SQLModel, table=True):
+    """A link anyone can use to join a family until it expires. Only the token's hash is stored."""
+
+    __tablename__ = "family_invitation"
+
+    id: int | None = Field(default=None, primary_key=True)
+    family_id: int = Field(foreign_key="family.id", ondelete="CASCADE", index=True)
+    token_hash: str = Field(max_length=64, unique=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC), sa_type=DateTime(timezone=True))
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True))

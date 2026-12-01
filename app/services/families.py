@@ -52,6 +52,24 @@ def get_family(session: Session, user: User, family_id: int) -> Family:
     return family
 
 
+def lock_family(session: Session, owner: User, family_id: int) -> Family:
+    """Lock one of the owner's families until the route commits or rolls back (Postgres only; SQLite ignores it)."""
+    statement = (
+        select(Family)
+        .where(Family.id == family_id, Family.owner_id == owner.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)  # read what's in the database now, not what we loaded earlier
+    )
+    family = session.exec(statement).first()
+    if family is None:
+        raise FamilyNotFound
+    return family
+
+
+def is_member(session: Session, user: User, family: Family) -> bool:
+    return session.get(FamilyMember, (family.id, user.id)) is not None
+
+
 def create_family(session: Session, owner: User, data: FamilyCreate) -> Family:
     """Create a family, with its owner as the first member."""
     taken = session.exec(

@@ -11,6 +11,7 @@ from app.dependencies.auth import (
     set_session_cookie,
 )
 from app.dependencies.database import SessionDep
+from app.dependencies.invitations import after_login_url, clear_invitation_cookie
 from app.dependencies.templates import templates
 from app.routers.helpers import form_errors, redirect
 from app.schema.user import PasswordResetForm, UserCreate
@@ -23,7 +24,7 @@ router = APIRouter()
 @router.get("/signup", response_class=HTMLResponse)
 def signup_page(request: Request, user: OptionalUserDep):
     if user:
-        return redirect("/")
+        return redirect(after_login_url(request))
     return templates.TemplateResponse(request, "auth/signup.html", {"values": {}, "errors": {}})
 
 
@@ -65,7 +66,7 @@ def signup(
     raw_token = create_session(session, user)
     session.commit()  # the account and its login session together
 
-    response = redirect("/")
+    response = redirect(after_login_url(request))
     set_session_cookie(response, raw_token)
     return response
 
@@ -73,7 +74,7 @@ def signup(
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, user: OptionalUserDep, reset: bool = False):
     if user:
-        return redirect("/")
+        return redirect(after_login_url(request))
     return templates.TemplateResponse(request, "auth/login.html", {"login": "", "error": None, "reset": reset})
 
 
@@ -95,7 +96,7 @@ def login(
     raw_token = create_session(session, user)
     session.commit()
 
-    response = redirect("/")
+    response = redirect(after_login_url(request))
     set_session_cookie(response, raw_token)
     return response
 
@@ -108,6 +109,7 @@ def logout(request: Request, session: SessionDep):
         session.commit()
     response = redirect("/")
     clear_session_cookie(response)
+    clear_invitation_cookie(response)  # so the next person on this browser isn't offered it
     return response
 
 

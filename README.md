@@ -7,12 +7,13 @@ Make lists of things you'd like. Your family can see them and mark presents as b
 ## What it does
 
 - **Lists:** make lists, and add, edit and delete presents with notes, a link and a price.
-- **Families:** open a family, choose a member and browse their lists.
+- **Families:** create a family, choose a member and browse their lists. Only the owner can delete it.
+- **Invitations:** a family's owner generates a link. Anyone with it can log in or sign up, then accept or decline, until it expires after 7 days.
 - **Buying:** mark a present on someone else's list as bought. The rest of the family sees who bought it, and only the buyer can undo it.
 - **Secrecy:** your own screens never load purchases, and you can't open your own lists through a family.
 - **Accounts:** sign up with a username and email, log in with either. No email is sent: password resets use one-time links passed on by a person.
 
-Not built yet: creating families and inviting people to them. For now, families have to be added to the database directly.
+Not built yet: generating a link for an existing family (it's only offered right after creating one), the Copy and Share buttons next to the link, and cancelling a link.
 
 ## Built with
 
@@ -64,7 +65,7 @@ Settings come from environment variables or `.env`.
 |---|---|---|
 | `ENVIRONMENT` | `development` | `development` uses SQLite, `production` uses Postgres and HTTPS-only cookies |
 | `DATABASE_URL` | none | Postgres connection string. Required in production, ignored in development |
-| `APP_URL` | `http://localhost:8000` | Public address, used in password reset links |
+| `APP_URL` | `http://localhost:8000` | Public address, used in password reset and invitation links |
 | `DEBUG` | `false` | Debug error pages and SQL logging. Keep off in production |
 
 ## Common tasks

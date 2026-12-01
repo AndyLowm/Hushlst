@@ -11,9 +11,11 @@ from uuid import uuid4
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select, text
 
-from app.models import Present, PresentList, User, UserSession
+from app.models import Family, FamilyInvitation, FamilyMember, Present, PresentList, User, UserSession
 from app.schema.present import PresentCreate
 from app.services.auth import authenticate, create_session, hash_password
+from app.services.families import FamilyNotFound, delete_family
+from app.services.invitations import AlreadyMember, InvalidInvitation, accept_invitation, create_invitation
 from app.services.password_reset import InvalidResetToken, create_reset_token, reset_password
 from app.services.presents import (
     PresentExists,
@@ -278,3 +280,109 @@ def test_everyone_buying_during_a_delete_finds_it_gone(pg, user_id, lego, buyer_
     for future in buying:
         with pytest.raises(PresentNotFound):
             future.result(timeout=10)
+
+
+@pytest.fixture
+def family_id(pg, user_id):
+    with Session(pg) as session:
+        family = Family(owner_id=user_id, name="Lowmans")
+        session.add(family)
+        session.commit()
+        return family.id
+
+
+def test_inviting_waits_for_a_delete_then_finds_no_family(pg, user_id, family_id, pool):
+    def invite_in_own_session():
+        with Session(pg) as session:
+            create_invitation(session, session.get(User, user_id), family_id)
+            session.commit()
+
+    with Session(pg) as deleting:
+        delete_family(deleting, deleting.get(User, user_id), family_id)
+        inviting = pool.submit(invite_in_own_session)
+        assert_waiting_for_lock(pg, inviting)
+        deleting.commit()
+    with pytest.raises(FamilyNotFound):
+        inviting.result(timeout=10)
+
+
+def test_deleting_a_family_waits_for_an_invitation_then_removes_it(pg, user_id, family_id, pool):
+    def delete_in_own_session():
+        with Session(pg) as session:
+            delete_family(session, session.get(User, user_id), family_id)
+            session.commit()
+
+    with Session(pg) as inviting:
+        create_invitation(inviting, inviting.get(User, user_id), family_id)
+        deleting = pool.submit(delete_in_own_session)
+        assert_waiting_for_lock(pg, deleting)
+        inviting.commit()
+    deleting.result(timeout=10)
+    with Session(pg) as session:
+        assert session.exec(select(FamilyInvitation)).all() == []
+
+
+@pytest.fixture
+def invitation(pg, user_id, family_id):
+    """The raw token of an invitation to Sarah's family."""
+    with Session(pg) as session:
+        _, raw_token = create_invitation(session, session.get(User, user_id), family_id)
+        session.commit()
+        return raw_token
+
+
+def accept_in_own_session(pg, buyer_id, raw_token):
+    with Session(pg) as session:
+        accept_invitation(session, session.get(User, buyer_id), raw_token)
+        session.commit()
+
+
+def test_accepting_twice_at_once_joins_once(pg, invitation, buyer_ids, pool):
+    with Session(pg) as first:
+        accept_invitation(first, first.get(User, buyer_ids[0]), invitation)
+        second = pool.submit(accept_in_own_session, pg, buyer_ids[0], invitation)
+        assert_waiting_for_lock(pg, second)
+        first.commit()
+    with pytest.raises(AlreadyMember):
+        second.result(timeout=10)
+    with Session(pg) as session:
+        assert len(session.exec(select(FamilyMember)).all()) == 1
+
+
+def test_two_people_accepting_at_once_both_join(pg, invitation, buyer_ids, pool):
+    with Session(pg) as first:
+        accept_invitation(first, first.get(User, buyer_ids[0]), invitation)
+        second = pool.submit(accept_in_own_session, pg, buyer_ids[1], invitation)
+        assert_waiting_for_lock(pg, second)
+        first.commit()
+    second.result(timeout=10)
+    with Session(pg) as session:
+        assert len(session.exec(select(FamilyMember)).all()) == 2
+
+
+def test_accepting_waits_for_a_delete_then_finds_no_family(pg, user_id, family_id, invitation, buyer_ids, pool):
+    with Session(pg) as deleting:
+        delete_family(deleting, deleting.get(User, user_id), family_id)
+        accepting = pool.submit(accept_in_own_session, pg, buyer_ids[0], invitation)
+        assert_waiting_for_lock(pg, accepting)
+        deleting.commit()
+    with pytest.raises(InvalidInvitation):
+        accepting.result(timeout=10)
+
+
+def test_deleting_a_family_waits_for_an_accept_then_removes_its_member(
+    pg, user_id, family_id, invitation, buyer_ids, pool
+):
+    def delete_in_own_session():
+        with Session(pg) as session:
+            delete_family(session, session.get(User, user_id), family_id)
+            session.commit()
+
+    with Session(pg) as accepting:
+        accept_invitation(accepting, accepting.get(User, buyer_ids[0]), invitation)
+        deleting = pool.submit(delete_in_own_session)
+        assert_waiting_for_lock(pg, deleting)
+        accepting.commit()
+    deleting.result(timeout=10)
+    with Session(pg) as session:
+        assert session.exec(select(FamilyMember)).all() == []
