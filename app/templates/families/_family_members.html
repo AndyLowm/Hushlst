@@ -19,6 +19,13 @@
 
   {# Focused because the card that had focus is gone #}
   <h3 tabindex="-1" autofocus class="mt-6 text-lg font-bold wrap-break-word">{{ open_family.name }}</h3>
+  {% if open_family.owner_id == user.id %}
+    <form method="post" action="/families/{{ open_family.id }}/invitations"
+          hx-post="/families/{{ open_family.id }}/invitations" hx-target="#my-families-body" hx-swap="outerHTML"
+          hx-disabled-elt="find button" class="mt-4 grid gap-4">
+      <button type="submit" class="btn">Generate invitation link</button>
+    </form>
+  {% endif %}
   <ul class="mt-4 grid gap-3">
     {% for member in members %}
       {% set member_url = "/families/" ~ open_family.id ~ "/members/" ~ member.id %}

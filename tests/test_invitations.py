@@ -79,6 +79,46 @@ def test_generating_a_link_with_htmx_fills_the_box(client, family_id):
     assert response.text.count(" autofocus") == 1
 
 
+@pytest.mark.parametrize("htmx", [True, False])
+def test_only_the_owner_can_generate_a_link_from_the_members_screen(client, family_id, htmx):
+    path = f"/families/{family_id}"
+    headers = HTMX if htmx else {}
+    page = client.get(path, headers=headers).text
+    assert page.count("Generate invitation link") == 1
+    assert f'method="post" action="{path}/invitations"' in page
+    assert f'hx-post="{path}/invitations" hx-target="#my-families-body" hx-swap="outerHTML"' in page
+    login(client, "bob")
+    page = client.get(path, headers=headers).text
+    assert "Back to families" in page and "Generate invitation link" not in page
+
+
+def test_creating_a_family_without_javascript_leads_to_the_button(client, family_id):
+    page = client.post("/create_family", data={"name": "Aunts"})
+    assert page.url.path.startswith("/families/")
+    assert "Generate invitation link" in page.text
+
+
+def test_copy_and_share_start_hidden_and_know_the_link(client, family_id):
+    """They need JavaScript, so app/static/js/invitations.js shows them."""
+    page = generate(client, family_id).text
+    copy, share = [button.split("</button>")[0] for button in page.split('<button type="button"')[1:]]
+    assert copy.endswith(">Copy") and 'data-copy-from="invitation-url"' in copy
+    assert share.endswith(">Share") and 'data-share-from="invitation-url"' in share
+    assert 'data-title="Join &lt;b&gt;Lowmans on hushlst"' in share
+    for button in (copy, share):
+        assert " hidden " in button and 'data-status="invitation-status"' in button
+    assert 'id="invitation-status" role="status"' in page
+
+
+def test_only_logged_in_pages_load_the_copy_and_share_script(client, family_id):
+    script = "/static/js/invitations.js"
+    assert f'<script src="{script}" defer>' in client.get("/").text
+    assert client.get(script).status_code == 200
+    client.cookies.clear()
+    for path in ["/", "/login", "/signup"]:
+        assert script not in client.get(path).text, path
+
+
 def test_generating_a_link_without_javascript_is_the_whole_page(client, session, family_id):
     response = generate(client, family_id, htmx=False)
     assert response.status_code == 200

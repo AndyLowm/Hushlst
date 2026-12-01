@@ -13,7 +13,7 @@ Make lists of things you'd like. Your family can see them and mark presents as b
 - **Secrecy:** your own screens never load purchases, and you can't open your own lists through a family.
 - **Accounts:** sign up with a username and email, log in with either. No email is sent: password resets use one-time links passed on by a person.
 
-Not built yet: generating a link for an existing family (it's only offered right after creating one), the Copy and Share buttons next to the link, and cancelling a link.
+Not built yet: cancelling an invitation link.
 
 ## Built with
 
