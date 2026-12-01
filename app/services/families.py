@@ -3,7 +3,7 @@
 from typing import NamedTuple
 
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, delete, func, select
 
 from app.models import Family, FamilyMember, User
 from app.schema.family import FamilyCreate
@@ -14,7 +14,7 @@ class FamilyNameTaken(Exception):
 
 
 class FamilyNotFound(Exception):
-    """No such family, or they aren't in it. Callers can't tell which."""
+    """No such family, or the user isn't allowed to do that with it. Callers can't tell which."""
 
 
 class MemberNotFound(Exception):
@@ -73,6 +73,22 @@ def create_family(session: Session, owner: User, data: FamilyCreate) -> Family:
     session.add(FamilyMember(family_id=family.id, user_id=owner.id))
     session.flush()
     return family
+
+
+def delete_family(session: Session, owner: User, family_id: int) -> str:
+    """Delete one of the owner's families. Returns its name. The database cascades to its members.
+
+    One DELETE, so there's nothing to lock: of two requests at once, only one finds the row.
+    """
+    statement = (
+        delete(Family)
+        .where(Family.id == family_id, Family.owner_id == owner.id)
+        .returning(Family.name)
+    )
+    name = session.exec(statement).scalar_one_or_none()
+    if name is None:
+        raise FamilyNotFound
+    return name
 
 
 def get_members(session: Session, family: Family) -> list[User]:

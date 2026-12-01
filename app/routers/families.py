@@ -20,6 +20,7 @@ from app.schema.family import FamilyCreate
 from app.services.families import (
     FamilyNameTaken,
     create_family,
+    delete_family,
     get_families_with_counts,
     get_family,
     get_member,
@@ -99,6 +100,23 @@ def show_family(request: Request, session: SessionDep, user: CurrentUserDep, fam
         page="lists/index.html",
         page_context=lambda: home_context(session, user),
     )
+
+
+@router.post("/families/{family_id}/delete", response_class=HTMLResponse)
+def remove_family(request: Request, session: SessionDep, user: CurrentUserDep, family_id: int):
+    name = delete_family(session, user, family_id)  # raises FamilyNotFound, handled in app.exception_handlers
+    session.commit()
+
+    if is_htmx(request):
+        context = {"user": user, "families": get_families_with_counts(session, user), "deleted_family": name}
+        return render(
+            request,
+            "families/_family_list.html",
+            context,
+            page="lists/index.html",
+            page_context=lambda: home_context(session, user),
+        )
+    return redirect("/")
 
 
 @router.get("/families/{family_id}/members/{member_id}", response_class=HTMLResponse)

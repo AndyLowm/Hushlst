@@ -4,8 +4,18 @@
 {% if member.id == open_family.owner_id %}<span class="tag">Owner</span>{% endif %}
 {% endmacro %}
 <div id="my-families-body">
-  <a href="/families" class="btn-quiet mt-5"
-     hx-get="/families" hx-target="#my-families-body" hx-swap="outerHTML">Back to families</a>
+  <div class="mt-5 flex flex-wrap gap-3">
+    <a href="/families" class="btn-quiet"
+       hx-get="/families" hx-target="#my-families-body" hx-swap="outerHTML">Back to families</a>
+    {% if open_family.owner_id == user.id %}
+      <form method="post" action="/families/{{ open_family.id }}/delete"
+            hx-post="/families/{{ open_family.id }}/delete" hx-target="#my-families-body" hx-swap="outerHTML"
+            hx-disabled-elt="find button"
+            hx-confirm="Delete “{{ open_family.name }}” for everyone in it? This can't be undone.">
+        <button type="submit" class="btn-quiet">Delete family</button>
+      </form>
+    {% endif %}
+  </div>
 
   {# Focused because the card that had focus is gone #}
   <h3 tabindex="-1" autofocus class="mt-6 text-lg font-bold wrap-break-word">{{ open_family.name }}</h3>

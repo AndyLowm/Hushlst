@@ -8,7 +8,7 @@ from sqlmodel import select
 from app.models import Family, FamilyMember, Present, PresentList, Purchase, User
 from app.schema.family import FamilyCreate
 from app.services import families
-from app.services.families import FamilyNameTaken, create_family
+from app.services.families import FamilyNameTaken, create_family, delete_family
 
 HTMX = {"HX-Request": "true"}
 
@@ -572,3 +572,130 @@ def test_logged_out_visitor_cannot_create_a_family(client, session, method):
     assert response.headers["location"] == "/login"
     assert client.request(method, "/create_family", headers=HTMX).headers["HX-Redirect"] == "/login"
     assert family_names(session) == []
+
+
+# Deleting a family
+
+
+def delete(client, family_id, htmx=True):
+    return client.post(f"/families/{family_id}/delete", headers=HTMX if htmx else {}, follow_redirects=False)
+
+
+@pytest.mark.parametrize("htmx", [True, False])
+def test_only_the_owner_gets_a_delete_button(client, family_id, htmx):
+    path = f"/families/{family_id}"
+    headers = HTMX if htmx else {}
+    assert "Delete family" not in client.get(path, headers=headers).text
+    login(client, "zoe")
+    page = client.get(path, headers=headers).text
+    assert "Delete family" in page and "Back to families" in page
+    assert f'hx-post="{path}/delete" hx-target="#my-families-body" hx-swap="outerHTML"' in page
+    assert "hx-confirm=" in page
+    assert page.count(" autofocus") == 1
+
+
+def test_deleting_a_family_with_htmx_returns_to_the_families(client, session, family_id):
+    login(client, "zoe")
+    make_family(session, "Aunts", "zoe", "bob")
+    response = delete(client, family_id)
+    assert response.status_code == 200
+    assert "<html" not in response.text and "<section" not in response.text
+    assert response.text.count('<div id="my-families-body">') == 1
+    assert "Deleted “Lowmans”." in response.text
+    assert response.text.count("Lowmans") == 1  # only in the message
+    assert "Aunts" in response.text and "Create Family" in response.text
+    assert response.text.count(" autofocus") == 1
+
+
+def test_deleting_the_only_family_shows_the_empty_state(client, family_id):
+    login(client, "zoe")
+    response = delete(client, family_id)
+    assert "Deleted “Lowmans”." in response.text
+    assert "You're not in any families yet." in response.text
+
+
+def test_deleting_a_family_without_javascript_redirects_home(client, session, family_id):
+    login(client, "zoe")
+    response = delete(client, family_id, htmx=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert family_names(session) == []
+
+
+def test_deleted_family_name_is_escaped(client, session, family_id):
+    response = delete(client, make_family(session, "<b>aunts", "andy"))
+    assert "Deleted “&lt;b&gt;aunts”." in response.text and "<b>aunts" not in response.text
+
+
+def test_deleting_a_family_removes_only_it_and_its_memberships(client, session, family_id):
+    aunts = make_family(session, "Aunts", "zoe", "bob")
+    zoe, bob = session.exec(select(User.id).where(User.username.in_(["zoe", "bob"])).order_by(User.id)).all()
+    present_list = PresentList(owner_id=zoe, name="Birthday")
+    session.add(present_list)
+    session.flush()
+    present = Present(present_list_id=present_list.id, name="Lego")
+    session.add(present)
+    session.flush()
+    session.add(Purchase(present_id=present.id, bought_by_id=bob))
+    session.commit()
+
+    login(client, "zoe")
+    assert delete(client, family_id).status_code == 200
+    assert family_names(session) == ["Aunts"]
+    memberships = session.exec(select(FamilyMember.family_id, FamilyMember.user_id)).all()
+    assert sorted(tuple(row) for row in memberships) == [(aunts, zoe), (aunts, bob)]
+    assert len(session.exec(select(User.id)).all()) == 3
+    assert len(session.exec(select(PresentList.id)).all()) == 1
+    assert len(session.exec(select(Present.id)).all()) == 1
+    assert len(session.exec(select(Purchase.id)).all()) == 1
+
+    login(client, "andy")
+    assert client.get(f"/families/{family_id}").status_code == 404
+    assert "Lowmans" not in client.get("/").text
+
+
+@pytest.mark.parametrize("htmx", [True, False])
+def test_cannot_delete_a_family_you_do_not_own(client, session, family_id, htmx):
+    strangers = make_family(session, "Strangers", "bob", "zoe")
+    as_member = delete(client, family_id, htmx)  # Andy is in it but Zoe owns it
+    as_stranger = delete(client, strangers, htmx)
+    missing = delete(client, 9999, htmx)
+    assert as_member.status_code == as_stranger.status_code == missing.status_code == 404
+    assert as_member.text == as_stranger.text == missing.text
+    assert as_member.headers.get("HX-Refresh") == ("true" if htmx else None)
+    assert family_names(session) == ["Lowmans", "Strangers"]
+    assert len(session.exec(select(FamilyMember)).all()) == 5
+
+
+def test_deleting_a_family_twice_is_not_found(client, family_id):
+    login(client, "zoe")
+    assert delete(client, family_id).status_code == 200
+    assert delete(client, family_id).status_code == 404
+
+
+def test_family_cannot_be_deleted_with_a_get(client, session, family_id):
+    login(client, "zoe")
+    assert client.get(f"/families/{family_id}/delete").status_code == 405
+    assert family_names(session) == ["Lowmans"]
+
+
+def test_deleted_family_name_can_be_used_again(client, session, family_id):
+    login(client, "zoe")
+    delete(client, family_id)
+    assert create(client, "Lowmans").status_code == 200
+    assert family_names(session) == ["Lowmans"]
+
+
+def test_deleting_a_family_leaves_the_commit_to_the_caller(client, session, family_id):
+    zoe = session.exec(select(User).where(User.username == "zoe")).one()
+    assert delete_family(session, zoe, family_id) == "Lowmans"
+    session.rollback()
+    assert family_names(session) == ["Lowmans"]
+    assert len(session.exec(select(FamilyMember)).all()) == 3
+
+
+def test_logged_out_visitor_cannot_delete_a_family(client, session, family_id):
+    client.cookies.clear()
+    assert delete(client, family_id, htmx=False).headers["location"] == "/login"
+    assert delete(client, family_id).headers["HX-Redirect"] == "/login"
+    assert family_names(session) == ["Lowmans"]
