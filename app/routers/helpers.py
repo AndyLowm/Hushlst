@@ -22,6 +22,12 @@ FRIENDLY_MESSAGES = {
 }
 
 
+FAMILY_MESSAGES = {
+    ("name", "too_short"): "Give your family a name.",
+    ("name", "too_long"): "That name is too long. Keep it to 100 characters.",
+}
+
+
 PRESENT_MESSAGES = {
     ("name", "too_short"): "Give the present a name.",
     ("name", "too_long"): "That name is too long. Keep it to 200 characters.",

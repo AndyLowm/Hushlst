@@ -1,10 +1,30 @@
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
+from pydantic import ValidationError
 
 from app.dependencies.auth import CurrentUserDep
 from app.dependencies.database import SessionDep
-from app.routers.helpers import home_context, member_list_context, member_page_context, render
-from app.services.families import get_families_with_counts, get_family, get_member, get_members
+from app.routers.helpers import (
+    FAMILY_MESSAGES,
+    form_errors,
+    home_context,
+    is_htmx,
+    member_list_context,
+    member_page_context,
+    redirect,
+    render,
+)
+from app.schema.family import FamilyCreate
+from app.services.families import (
+    FamilyNameTaken,
+    create_family,
+    get_families_with_counts,
+    get_family,
+    get_member,
+    get_members,
+)
 from app.services.present_lists import get_lists_with_counts
 
 router = APIRouter()
@@ -20,6 +40,52 @@ def show_families(request: Request, session: SessionDep, user: CurrentUserDep):
         page="lists/index.html",
         page_context=lambda: home_context(session, user),
     )
+
+
+@router.get("/create_family", response_class=HTMLResponse)
+def show_create_family(request: Request, session: SessionDep, user: CurrentUserDep):
+    return render(
+        request,
+        "families/_family_create.html",
+        {"new_family": False},
+        page="lists/index.html",
+        page_context=lambda: home_context(session, user),
+    )
+
+
+@router.post("/create_family", response_class=HTMLResponse)
+def add_family(request: Request, session: SessionDep, user: CurrentUserDep, name: Annotated[str, Form()] = ""):
+    error = None
+    try:
+        family = create_family(session, user, FamilyCreate(name=name))
+    except ValidationError as exc:
+        error = form_errors(exc, FAMILY_MESSAGES)["name"]
+    except FamilyNameTaken:
+        session.rollback()
+        error = "You've already created a family with that name."
+
+    if error:
+        # Not name and error: the lists form on the full page uses those
+        context = {"new_family": False, "family_name": name, "family_error": error}
+        return render(
+            request,
+            "families/_family_create.html",
+            context,
+            page="lists/index.html",
+            page_context=lambda: home_context(session, user),
+            status_code=400,
+        )
+    session.commit()
+
+    if is_htmx(request):
+        return render(
+            request,
+            "families/_family_create.html",
+            {"new_family": family},
+            page="lists/index.html",
+            page_context=lambda: home_context(session, user),
+        )
+    return redirect(f"/families/{family.id}")
 
 
 @router.get("/families/{family_id}", response_class=HTMLResponse)

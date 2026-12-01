@@ -37,6 +37,18 @@ def test_list_names_unique_per_owner_case_insensitive(session):
         session.commit()
 
 
+def test_family_names_unique_per_owner_case_insensitive(session):
+    andy = make_user(session)
+    sam = make_user(session, username="sam", email="sam@example.com")
+    session.add(Family(owner_id=andy.id, name="Lowmans"))
+    session.add(Family(owner_id=sam.id, name="Lowmans"))  # different owner: fine
+    session.commit()
+
+    session.add(Family(owner_id=andy.id, name="lowmans"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
 def test_present_can_only_be_bought_once(session):
     andy = make_user(session)
     sam = make_user(session, username="sam", email="sam@example.com")

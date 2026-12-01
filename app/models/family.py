@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime
+from sqlalchemy import DateTime, Index, func
 from sqlmodel import Field, SQLModel
 
 
@@ -9,6 +9,15 @@ class Family(SQLModel, table=True):
     name: str = Field(max_length=100)
     owner_id: int = Field(foreign_key="user.id", ondelete="CASCADE", index=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC), sa_type=DateTime(timezone=True))
+
+
+# One owner can't have two families whose names differ only by case.
+Index(
+    "uq_family_owner_lower_name",
+    Family.owner_id,
+    func.lower(Family.name),
+    unique=True,
+)
 
 
 class FamilyMember(SQLModel, table=True):

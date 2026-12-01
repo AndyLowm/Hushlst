@@ -72,6 +72,7 @@ def count_queries(engine, client, ids):
         ("/lists/{list}/presents/{present}", 4),
         ("/lists/{list}/presents/{present}/edit", 4),
         ("/families", 3),
+        ("/create_family", 2),
         ("/families/{family}", 4),
         ("/families/{family}/members/{zoe}", 5),
         ("/families/{family}/members/{zoe}/lists/{zoes_list}", 7),

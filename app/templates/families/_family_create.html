@@ -1,0 +1,36 @@
+{# Create a family, then invite people to it. A screen in the families section. #}
+{% from "macros/forms.html" import field %}
+<div id="my-families-body">
+  <a href="/families" class="btn-quiet mt-5"
+     hx-get="/families" hx-target="#my-families-body" hx-swap="outerHTML">Back to families</a>
+
+  {% if not new_family %}
+    <h3 class="mt-6 text-lg font-bold">Create a family</h3>
+    <form method="post" action="/create_family" novalidate
+          hx-post="/create_family" hx-target="#my-families-body" hx-swap="outerHTML"
+          hx-disabled-elt="find button" class="mt-4 grid gap-4">
+      {{ field("name", "Family name", id="family-name", autocomplete="off", value=family_name or "", error=family_error, maxlength=100, autofocus=true) }}
+      <button type="submit" class="btn">Save family</button>
+    </form>
+  {% else %}
+    {# Focused because the form that had focus is gone #}
+    <h3 tabindex="-1"{% if not invitation_url %} autofocus{% endif %} class="mt-6 text-lg font-bold wrap-break-word">{{ new_family.name }}</h3>
+    <form method="post" action="/families/{{ new_family.id }}/invitations"
+          hx-post="/families/{{ new_family.id }}/invitations" hx-target="#my-families-body" hx-swap="outerHTML"
+          hx-disabled-elt="find button" class="mt-4 grid gap-4">
+      <button type="submit" class="btn">Generate invitation link</button>
+    </form>
+
+    <div class="mt-4">
+      <label for="invitation-url" class="mb-1.5 block font-bold">Invitation link</label>
+      <input id="invitation-url" type="text" readonly class="field-input" value="{{ invitation_url or "" }}"
+             placeholder="Your link will appear here"{% if invitation_url %} autofocus{% endif %}>
+    </div>
+    {% if invitation_url %}
+      <div class="mt-3 flex gap-3">
+        <button type="button" class="btn-quiet" data-copy-from="invitation-url">Copy</button>
+        <button type="button" class="btn-quiet" data-share-from="invitation-url">Share</button>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>

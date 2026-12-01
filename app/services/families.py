@@ -2,9 +2,15 @@
 
 from typing import NamedTuple
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from app.models import Family, FamilyMember, User
+from app.schema.family import FamilyCreate
+
+
+class FamilyNameTaken(Exception):
+    """The owner already has a family with this name (ignoring case)."""
 
 
 class FamilyNotFound(Exception):
@@ -17,20 +23,22 @@ class MemberNotFound(Exception):
 
 class FamilyWithCount(NamedTuple):
     family: Family
+    owner: User
     member_count: int
 
 
 def get_families_with_counts(session: Session, user: User) -> list[FamilyWithCount]:
-    """The families the user is in, by name, with how many members each one has."""
+    """The families the user is in, by name, with who owns each one and how many members it has."""
     joined = select(FamilyMember.family_id).where(FamilyMember.user_id == user.id)
     statement = (
-        select(Family, func.count(FamilyMember.user_id))
+        select(Family, User, func.count(FamilyMember.user_id))
+        .join(User, User.id == Family.owner_id)
         .join(FamilyMember, FamilyMember.family_id == Family.id)
         .where(Family.id.in_(joined))
-        .group_by(Family.id)
+        .group_by(Family.id, User.id)
         .order_by(func.lower(Family.name), Family.id)
     )
-    return [FamilyWithCount(family, count) for family, count in session.exec(statement)]
+    return [FamilyWithCount(family, owner, count) for family, owner, count in session.exec(statement)]
 
 
 def get_family(session: Session, user: User, family_id: int) -> Family:
@@ -41,6 +49,29 @@ def get_family(session: Session, user: User, family_id: int) -> Family:
     ).first()
     if family is None:
         raise FamilyNotFound
+    return family
+
+
+def create_family(session: Session, owner: User, data: FamilyCreate) -> Family:
+    """Create a family, with its owner as the first member."""
+    taken = session.exec(
+        select(Family.id).where(
+            Family.owner_id == owner.id,
+            func.lower(Family.name) == func.lower(data.name),
+        )
+    ).first()
+    if taken is not None:
+        raise FamilyNameTaken
+
+    family = Family(owner_id=owner.id, name=data.name)
+    session.add(family)
+    try:
+        session.flush()
+    except IntegrityError:
+        # Two requests raced past the check above; the unique index caught it.
+        raise FamilyNameTaken from None
+    session.add(FamilyMember(family_id=family.id, user_id=owner.id))
+    session.flush()
     return family
 
 

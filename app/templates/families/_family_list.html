@@ -1,8 +1,11 @@
 {# The main screen in the families section. Swaps places with _family_members.html. #}
 <div id="my-families-body">
+  <a href="/create_family" class="btn mt-5"
+     hx-get="/create_family" hx-target="#my-families-body" hx-swap="outerHTML">Create Family</a>
+
   {% if families %}
     <ul class="mt-5 grid gap-4 sm:grid-cols-2 md:grid-cols-1">
-      {% for family, member_count in families %}
+      {% for family, owner, member_count in families %}
         <li>
           {# Coming back from a family puts focus on the first one #}
           <a href="/families/{{ family.id }}" class="card card-link block"{% if focus_families and loop.first %} autofocus{% endif %}
@@ -11,6 +14,8 @@
               <h3 class="min-w-0 text-lg font-bold wrap-break-word">{{ family.name }}</h3>
               {% if family.owner_id == user.id %}<span class="tag mt-0.5">Owner</span>{% endif %}
             </div>
+            {# Tells apart families with the same name #}
+            <p class="mt-1 text-ink-soft wrap-break-word">Created by {{ "you" if owner.id == user.id else owner.display_name }}</p>
             <p class="mt-1 text-ink-soft">{{ member_count }} member{{ "" if member_count == 1 else "s" }}</p>
           </a>
         </li>
