@@ -82,6 +82,13 @@ def test_queries_per_click(count_queries, path, expected):
     assert count_queries(path) == expected
 
 
+def test_admin_screen_counts_everything_in_one_query(session, count_queries):
+    andy = session.exec(select(User).where(User.username == "andy")).one()
+    andy.is_admin = True
+    session.commit()
+    assert count_queries("/admin", headers={}) == 3
+
+
 def test_home_page_queries_do_not_grow_with_lists(client, count_queries):
     assert count_queries("/", headers={}) == 4
     for n in range(5):

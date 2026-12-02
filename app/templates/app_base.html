@@ -16,6 +16,9 @@
 {% block header_actions %}
     <div class="flex min-w-0 items-center gap-3">
       <span class="hidden truncate sm:block">Hi {{ user.display_name }}</span>
+      {% if user.is_admin %}
+        <a href="/admin" class="btn-quiet shrink-0">Admin</a>
+      {% endif %}
       <form method="post" action="/logout" class="shrink-0">
         <button type="submit" class="btn-quiet">Log out</button>
       </form>

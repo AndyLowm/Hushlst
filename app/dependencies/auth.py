@@ -35,6 +35,19 @@ def get_current_user(user: OptionalUserDep) -> User:
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 
+class AdminRequired(Exception):
+    """A logged-in user who isn't the admin opened an admin page; app.exception_handlers shows not found."""
+
+
+def get_admin_user(user: CurrentUserDep) -> User:
+    if not user.is_admin:
+        raise AdminRequired
+    return user
+
+
+AdminUserDep = Annotated[User, Depends(get_admin_user)]
+
+
 def set_session_cookie(response: Response, raw_token: str) -> None:
     response.set_cookie(
         SESSION_COOKIE,

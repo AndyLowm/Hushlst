@@ -1,0 +1,32 @@
+{# The admin's screen: numbers about the whole app. Only the admin can open it. #}
+{% extends "app_base.html" %}
+{% block title %}Admin · hushlst{% endblock %}
+
+{% macro stat(label, value, detail=None) %}
+  <li class="card">
+    <h2 class="font-bold text-ink-soft">{{ label }}</h2>
+    <p class="mt-2 text-4xl font-black tracking-tight">{{ value }}</p>
+    {% if detail %}<p class="mt-1 text-ink-soft">{{ detail }}</p>{% endif %}
+  </li>
+{% endmacro %}
+
+{% block content %}
+  <div class="mx-auto w-full max-w-3xl grow md:max-w-none">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <h1 class="text-4xl font-black tracking-tight sm:text-5xl">Admin</h1>
+      <a href="/" class="btn-quiet">Back to my lists</a>
+    </div>
+    <div class="orbs mt-12">
+      <section aria-label="App stats" class="glass rounded-3xl p-6 sm:p-10">
+        <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {{ stat("Users", stats.users, "%d joined in the last %d days" % (stats.new_users, new_user_days)) }}
+          {{ stat("Lists", stats.lists) }}
+          {{ stat("Presents", stats.presents, "%d bought" % stats.presents_bought) }}
+          {{ stat("Families", stats.families, "%d %s in a family" % (stats.people_in_families, "person" if stats.people_in_families == 1 else "people")) }}
+          {{ stat("Logged in", stats.logged_in_users, "users with an active session") }}
+          {{ stat("Invitation links", stats.working_invitations, "still working") }}
+        </ul>
+      </section>
+    </div>
+  </div>
+{% endblock %}

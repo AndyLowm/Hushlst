@@ -45,6 +45,7 @@ No linter, formatter or type checker is configured yet.
 ## Auth
 
 - Sign-up is invite-only: `require_signup_invitation` (`app/dependencies/invitations.py`) needs a valid family invitation cookie on both `GET` and `POST /signup`.
+- The admin screen (`/admin`, `app/routers/admin.py`, `app/services/admin.py`) shows app-wide counts. Its route declares `user: AdminUserDep`, which shows non-admins the not-found page.
 - Protected routes declare `user: CurrentUserDep` (redirects logged-out visitors to `/login`); pages that work either way use `OptionalUserDep`. Both live in `app/dependencies/auth.py`.
 - Passwords are hashed with pwdlib (Argon2). Session cookies and reset links hold random tokens; the database stores only their SHA-256 hash (`hash_token` in `app/utils.py`).
 - There is no email. Reset links are made with `create_reset_token()` and delivered by a person: the family owner (passing `created_by`) or the admin CLI. A reset uses up the token, deletes the user's sessions and their other unused tokens.
