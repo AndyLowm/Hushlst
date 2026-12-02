@@ -1,0 +1,12 @@
+{# Shown when someone tries to sign up without opening an invitation link first. #}
+{% extends "base.html" %}
+{% block title %}Invite only · hushlst{% endblock %}
+{% block content %}
+  <div class="orbs mx-auto w-full max-w-md">
+    <section class="glass rounded-3xl p-6 sm:p-10">
+      <h1 class="text-4xl font-black tracking-tight text-balance">hushlst is invite-only</h1>
+      <p class="mt-4 text-ink-soft">To sign up, ask someone in your family for an invitation link and open it first.</p>
+      <p class="mt-6"><a href="/login" class="btn">Log in</a></p>
+    </section>
+  </div>
+{% endblock %}

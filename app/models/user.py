@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime
+from sqlalchemy import DateTime, false
 from sqlmodel import Field, SQLModel
 
 
@@ -12,6 +12,8 @@ class User(SQLModel, table=True):
     first_name: str = Field(max_length=50)
     last_name: str | None = Field(default=None, max_length=50)
     nickname: str | None = Field(default=None, max_length=50)
+    # The app's owner, made with app.scripts.create_admin. Sign-up never sets it.
+    is_admin: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC), sa_type=DateTime(timezone=True))
 
     @property

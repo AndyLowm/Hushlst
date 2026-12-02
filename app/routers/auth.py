@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 
@@ -11,7 +11,12 @@ from app.dependencies.auth import (
     set_session_cookie,
 )
 from app.dependencies.database import SessionDep
-from app.dependencies.invitations import after_login_url, clear_invitation_cookie
+from app.dependencies.invitations import (
+    InvitationCookieDep,
+    after_login_url,
+    clear_invitation_cookie,
+    require_signup_invitation,
+)
 from app.dependencies.templates import templates
 from app.routers.helpers import form_errors, redirect
 from app.schema.user import PasswordResetForm, UserCreate
@@ -22,13 +27,18 @@ router = APIRouter()
 
 
 @router.get("/signup", response_class=HTMLResponse)
-def signup_page(request: Request, user: OptionalUserDep):
+def signup_page(
+    request: Request, session: SessionDep, user: OptionalUserDep, invitation_token: InvitationCookieDep = None
+):
     if user:
         return redirect(after_login_url(request))
+    # Checked here rather than as a route dependency, so logged-in users are redirected first
+    require_signup_invitation(session, invitation_token)
     return templates.TemplateResponse(request, "auth/signup.html", {"values": {}, "errors": {}})
 
 
-@router.post("/signup", response_class=HTMLResponse)
+# Checked again on submit: the link may have expired since the page loaded, or the page was skipped
+@router.post("/signup", response_class=HTMLResponse, dependencies=[Depends(require_signup_invitation)])
 def signup(
     request: Request,
     session: SessionDep,

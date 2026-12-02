@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 templates. The database models (`app/models/`), input schemas with normalising types (`app/schema/`), text clean-up helpers (`app/utils.py`) and Alembic migrations (`migrations/`) are in place. In-house auth (sign-up, login, database-backed sessions, password reset links without email) is built in `app/services/auth.py`, `app/services/password_reset.py`, `app/dependencies/auth.py` and `app/routers/auth.py`. Tests are in `tests/`. `tests/conftest.py` provides `engine`, `session` and `client` fixtures on an in-memory SQLite database.
+hushlst is a present wish list web app built with FastAPI, SQLModel and Jinja2 templates. The database models (`app/models/`), input schemas with normalising types (`app/schema/`), text clean-up helpers (`app/utils.py`) and Alembic migrations (`migrations/`) are in place. In-house auth (sign-up, login, database-backed sessions, password reset links without email) is built in `app/services/auth.py`, `app/services/password_reset.py`, `app/dependencies/auth.py` and `app/routers/auth.py`. Tests are in `tests/`. `tests/conftest.py` provides `engine`, `session` and `client` fixtures on an in-memory SQLite database. `client` skips the sign-up invitation check; use `invite_only_client` to test it.
 
 ## Tooling and commands
 
@@ -19,6 +19,7 @@ Dependencies are managed with **uv** and Python **3.14** (`.python-version`, `re
 - Run a single test: `uv run pytest tests/test_file.py::test_name`
 - Create a migration after changing models: `uv run alembic revision --autogenerate -m "describe change"`. Always read the generated file: autogenerate skips expression indexes (such as `lower(name)`) on SQLite, so those must be added by hand.
 - Print a password reset link (admin fallback): `uv run python -m app.scripts.reset_password <username or email>`
+- Create the admin account (sign-up is invite-only, so the first account comes from here): `uv run python -m app.scripts.create_admin`, or `--promote <username or email>` for an existing account. `User.is_admin` marks it.
 - Apply migrations: `uv run alembic upgrade head`. Undo the last one: `uv run alembic downgrade -1`. Check models and DB match: `uv run alembic check`.
 
 No linter, formatter or type checker is configured yet.
@@ -43,6 +44,7 @@ No linter, formatter or type checker is configured yet.
 
 ## Auth
 
+- Sign-up is invite-only: `require_signup_invitation` (`app/dependencies/invitations.py`) needs a valid family invitation cookie on both `GET` and `POST /signup`.
 - Protected routes declare `user: CurrentUserDep` (redirects logged-out visitors to `/login`); pages that work either way use `OptionalUserDep`. Both live in `app/dependencies/auth.py`.
 - Passwords are hashed with pwdlib (Argon2). Session cookies and reset links hold random tokens; the database stores only their SHA-256 hash (`hash_token` in `app/utils.py`).
 - There is no email. Reset links are made with `create_reset_token()` and delivered by a person: the family owner (passing `created_by`) or the admin CLI. A reset uses up the token, deletes the user's sessions and their other unused tokens.

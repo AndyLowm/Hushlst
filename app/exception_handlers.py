@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from app.dependencies.auth import LoginRequired
-from app.dependencies.invitations import clear_invitation_cookie
+from app.dependencies.invitations import InvitationRequired, clear_invitation_cookie
 from app.dependencies.templates import templates
 from app.routers.helpers import is_htmx, redirect
 from app.services.families import FamilyNotFound, MemberNotFound
@@ -27,6 +27,10 @@ def redirect_to_login(request: Request, exc: LoginRequired) -> Response:
 
 def show_invalid_reset_link(request: Request, exc: InvalidResetToken) -> Response:
     return templates.TemplateResponse(request, "auth/reset_invalid.html", status_code=400)
+
+
+def show_signup_closed(request: Request, exc: InvitationRequired) -> Response:
+    return templates.TemplateResponse(request, "auth/signup_closed.html", status_code=403)
 
 
 def show_invalid_invitation(request: Request, exc: InvalidInvitation) -> Response:
@@ -57,6 +61,7 @@ def show_not_found(
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(LoginRequired, redirect_to_login)
     app.add_exception_handler(InvalidResetToken, show_invalid_reset_link)
+    app.add_exception_handler(InvitationRequired, show_signup_closed)
     app.add_exception_handler(InvalidInvitation, show_invalid_invitation)
     app.add_exception_handler(ListNotFound, show_not_found)
     app.add_exception_handler(PresentNotFound, show_not_found)

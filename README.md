@@ -11,7 +11,7 @@ Make lists of things you'd like. Your family can see them and mark presents as b
 - **Invitations:** a family's owner generates a link. Anyone with it can log in or sign up, then accept or decline, until it expires after 7 days.
 - **Buying:** mark a present on someone else's list as bought. The rest of the family sees who bought it, and only the buyer can undo it.
 - **Secrecy:** your own screens never load purchases, and you can't open your own lists through a family.
-- **Accounts:** sign up with a username and email, log in with either. No email is sent: password resets use one-time links passed on by a person.
+- **Accounts:** sign-up is invite-only: it opens after following a family invitation link. Sign up with a username and email, log in with either. The first account, the admin, is made with a script. No email is sent: password resets use one-time links passed on by a person.
 
 Not built yet: cancelling an invitation link.
 
@@ -79,6 +79,8 @@ Settings come from environment variables or `.env`.
 | Undo the last migration | `uv run alembic downgrade -1` |
 | Check models and database match | `uv run alembic check` |
 | Print a password reset link | `uv run python -m app.scripts.reset_password <username or email>` |
+| Create the admin account | `uv run python -m app.scripts.create_admin` |
+| Make an existing account the admin | `uv run python -m app.scripts.create_admin --promote <username or email>` |
 
 Always read a generated migration. Autogenerate skips expression indexes, such as the one on `lower(name)`, when run on SQLite.
 
@@ -142,7 +144,7 @@ There's no deployment setup in this repo yet. In general:
 
 Before opening it to the public:
 
-- Limit login attempts, and restrict sign-up. Both are open today.
+- Limit login attempts. They are unlimited today.
 - Turn off Supabase's Data API or enable row-level security, so tables can only be reached through the app.
 - Host the app in the same region as the database, as each query is a network trip.
 - Add error monitoring, and turn off `/docs`.
